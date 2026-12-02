@@ -1,0 +1,29 @@
+# Quistral migration log
+
+Running log for moving the service desk tickets off the old Helmsby system and onto Quistral. Newest entries at the bottom.
+
+People
+- Project lead: Imogen Thrale, from the programme office.
+- Database lead: Kasimir Oduya.
+- Vendor contact at Tessaline Software, who sell Quistral: Renske Halloran.
+- Business sign-off: Rufus Ellingham.
+
+Key dates
+The Quistral cutover date is 14 March 2027.
+- Data freeze on Helmsby: 7 March 2027.
+- Helmsby switched off for good: 30 April 2027.
+
+Scope
+We are moving 48,210 tickets and about 312 GB of attachments. Closed tickets older than six years stay behind in the archive. Quistral is licensed for 85 agent seats. The new Quistral back end is PostgreSQL, hosted by Tessaline, so Kasimir only needs read access for reporting.
+
+5 November 2026
+Test migration run 1 finished overnight. 1,764 tickets lost their attachments. Kasimir thinks the file names with accents broke the export script.
+
+19 November 2026
+Test migration run 2 was clean apart from 37 tickets with corrupt dates. Change request CHG-40871 raised for the production move. Imogen wants a third run before Christmas.
+
+26 November 2026
+Agent training booked: three Quistral sessions, the first on 22 February 2027, each two hours. Renske is sending a trainer. Room booked for 12 people per session.
+
+30 November 2026
+Rufus asked about the cost. Tessaline's quote for the migration service is 23,600 euros, plus the yearly Quistral licence of 41 euros per agent seat per month. Budget approved last week.

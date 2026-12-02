@@ -262,6 +262,11 @@ if (command === 'shell' && rest[0] === 'am' && rest[1] === 'instrument') {
     });
     if (mode === 'missing-item') cases.pop();
     if (mode === 'thermal-row') Object.assign(cases.at(-1), {answer: null, error: 'THERMAL', outputSha256: null});
+    // S6c-C1: a failed memory sample evicts the engine, so the rest of the block is ENGINE_UNAVAILABLE.
+    if (mode === 'resource-unknown-row' || mode === 'engine-unavailable-row')
+      for (const [offset, row] of cases.slice(-3).entries())
+        Object.assign(row, {answer: null, outputSha256: null,
+          error: offset === 0 && mode === 'resource-unknown-row' ? 'RESOURCE_UNKNOWN' : 'ENGINE_UNAVAILABLE'});
     if (mode === 'cooldown-timeout') cases.splice(0);
     if (mode === 'interrupted' || mode === 'invariant') cases.splice(2);
     const engineLoads = mode === 'cooldown-timeout' ? [] : expectedLoads(set, passes, candidates);
@@ -277,6 +282,7 @@ if (command === 'shell' && rest[0] === 'am' && rest[1] === 'instrument') {
       library, indexedPassages, cases, engineLoads, indexingComplete: true,
       ...(candidateLock ? {candidateLockSha256: mode === 'wrong-candidate-lock' ? '0'.repeat(64) : candidateLock} : {}),
       ...(candidateLock && mode !== 'missing-cooldown' ? {candidateCooldowns} : {}),
+      ...(mode === 'low-memory-load' ? {loadDiagnostics: [{state: {error: 'LOW_MEMORY', commandError: null}, engineLoad: null}]} : {}),
       cleanupConfirmed: mode !== 'interrupted', databaseCleanupConfirmed: mode !== 'interrupted',
       fixtureLockSha256: mode === 'wrong-lock' ? 'b'.repeat(64) : option('answerQualityLockSha256'),
       librarySha256: fixture.lock.librarySha256, device: 'SM-S928B', buildType: 'secureQa',
@@ -396,25 +402,26 @@ async function withSandbox(body) {
 
 const isRunInstrument = call => call.args.includes('instrument') && !call.args.join(' ').includes('MemoryPolicyProbeTest');
 
-function packageQualityAssets(dir, issue, round) {
+function packageQualityAssets(dir, issue, round, repo) {
   const contents = join(dir, 'quality-apk');
   const assets = join(contents, 'assets');
   mkdirSync(assets, {recursive: true});
   writeFileSync(join(contents, 'package-id.txt'), `${qaPackage}.test\n`);
-  const fixture = 'answer-quality-dev-v1';
-  cpSync(join(root, 'planning/fixtures', fixture), join(assets, fixture), {recursive: true});
+  const fixture = round === 'q1' ? 'answer-quality-v2' : 'answer-quality-dev-v1';
+  cpSync(join(repo, 'planning/fixtures', fixture), join(assets, fixture), {recursive: true});
   for (const name of ['candidates.json', 'candidates.lock.json']) {
     if (issue === 'missing-candidate' && name === 'candidates.json') continue;
     cpSync(join(root, `planning/fixtures/grounded-prompt-candidates-${round}`, name), join(assets, name));
   }
-  if (round === 'r2') {
-    const source = join(assets, 'source-r1');
+  for (const name of round === 'q1' ? ['r1', 'r2'] : round === 'r2' ? ['r1'] : []) {
+    const source = join(assets, `source-${name}`);
     mkdirSync(source);
-    for (const name of ['candidates.json', 'candidates.lock.json']) {
-      if (issue === 'missing-source-lock' && name === 'candidates.lock.json') continue;
-      cpSync(join(root, 'planning/fixtures/grounded-prompt-candidates-r1', name), join(source, name));
+    for (const file of ['candidates.json', 'candidates.lock.json']) {
+      if ((issue === 'missing-source-lock' && name === 'r1' || issue === 'missing-r2-lock' && name === 'r2') && file === 'candidates.lock.json') continue;
+      cpSync(join(root, `planning/fixtures/grounded-prompt-candidates-${name}`, file), join(source, file));
     }
   }
+  if (issue === 'missing-v2-lock') rmSync(join(assets, fixture, `${fixture}.lock.json`));
   if (issue === 'changed-dev') writeFileSync(join(assets, fixture, 'library/brackenshivor-close.txt'), 'Changed synthetic text.');
   const apk = join(dir, testApk);
   rmSync(apk);
@@ -423,8 +430,10 @@ function packageQualityAssets(dir, issue, round) {
 
 function run(dir, args, extra = {}, { signal, repo = null, assetIssue = null, finalization = null } = {}) {
   const round = args.includes('--candidates') ? args[args.indexOf('--candidates') + 1] : 'r1';
-  if (args[0] === 'quality' && (args[2] === 'dev' || args[2] === 'tuning' && args.includes('--candidates')))
-    packageQualityAssets(dir, assetIssue, round);
+  if (args[0] === 'quality' && round !== 'q1' && (args[2] === 'dev' || args[2] === 'tuning' && args.includes('--candidates')))
+    packageQualityAssets(dir, assetIssue, round, root);
+  if (args[2] === 'heldout-v2' && round === 'q1' && repo && assetIssue !== 'no-fixture')
+    packageQualityAssets(dir, assetIssue, round, repo);
   if (finalization) {
     const monitor = join(dir, 'finalization-monitor.mjs');
     const shim = join(dir, 'bin/node');
@@ -1207,6 +1216,127 @@ test('quality assets-only verifies a tuning candidate APK with no device serial 
 }));
 
 const pairArgs = ['quality', '--set', 'dev', '--candidates', 'r2'];
+const qualificationArgs = ['quality', '--set', 'heldout-v2', '--candidates', 'q1'];
+
+function qualificationMirror(dir, fixturePresent = true, pinSyntheticLock = true) {
+  const {repo, path} = mirror(dir);
+  for (const file of ['planning/P2_S6C_DECISIONS_V1.md', 'scripts/export-memory-policy.sh',
+    'scripts/verify-qa-supervision.mjs', 'scripts/memory-policy.mjs']) cpSync(join(root, file), join(repo, file));
+  for (const round of ['r2', 'q1']) for (const name of ['candidates.json', 'candidates.lock.json']) {
+    const directory = `planning/fixtures/grounded-prompt-candidates-${round}`;
+    mkdirSync(join(repo, directory), {recursive: true});
+    cpSync(join(root, directory, name), join(repo, directory, name));
+  }
+  if (fixturePresent) {
+    // Rebind synthetic v1 test data to the v2 schedule in this isolated mirror.
+    const from = join(repo, 'planning/fixtures/answer-quality-v1');
+    const name = 'answer-quality-v2', to = join(repo, 'planning/fixtures', name);
+    mkdirSync(to);
+    cpSync(join(from, 'library'), join(to, 'library'), {recursive: true});
+    const document = JSON.parse(readFileSync(join(from, 'items.json')));
+    document.items = document.items.filter(row => row.set !== 'tuning')
+      .map(row => ({...row, question: `${row.question} Synthetic wrapper case.`}));
+    const bytes = JSON.stringify(document);
+    const lock = JSON.parse(readFileSync(join(from, 'answer-quality-v1.lock.json')));
+    lock.fixture = name;
+    lock.files['items.json'] = sha256(bytes);
+    delete lock.counts.tuning;
+    writeFileSync(join(to, 'items.json'), bytes);
+    const lockBytes = JSON.stringify(lock);
+    writeFileSync(join(to, `${name}.lock.json`), lockBytes);
+    // S6c-C3: the mirrored scorer pins the frozen v2 lock; repin this isolated copy to the synthetic lock.
+    if (pinSyntheticLock) {
+      const scorer = join(repo, 'scripts/answer-quality.mjs'), source = readFileSync(scorer, 'utf8');
+      const pin = /^export const frozenV2FixtureLock = '[a-f0-9]{64}';$/m;
+      assert.match(source, pin);
+      writeFileSync(scorer, source.replace(pin, `export const frozenV2FixtureLock = '${sha256(lockBytes)}';`));
+    }
+  }
+  return {repo, path};
+}
+
+test('qualification mode requires q1, heldout-v2 and exactly one pass together', () => withSandbox(async dir => {
+  for (const args of [qualificationArgs.slice(0, 3), ['quality', '--set', 'heldout-v2', '--candidates', 'r2'],
+    [...qualificationArgs, '--passes', '3'], ['quality', '--set', 'heldout', '--candidates', 'q1'],
+    ['quality', '--set', 'dev', '--candidates', 'q1'], ['quality', '--set', 'tuning', '--candidates', 'q1']]) {
+    const result = await run(dir, args);
+    assert.equal(result.code, 2, result.output);
+    assert.match(result.output, /heldout-v2 requires --candidates q1|q1 requires --set heldout-v2/);
+    assert.deepEqual(result.calls, []);
+    assert.equal(result.results, null);
+  }
+}));
+
+for (const [issue, reason] of [['no-fixture', 'heldout-v2-fixture-missing'], ['missing-v2-lock', 'quality-assets'],
+  ['missing-r2-lock', 'quality-assets'], [null, null]]) {
+  test(`qualification staged assets check ${issue ?? 'complete provenance'}`, () => withSandbox(async dir => {
+    const {repo, path} = qualificationMirror(dir, issue !== 'no-fixture');
+    const result = await run(dir, [...qualificationArgs, '--assets-only'], {PATH: path, ANDROID_SERIAL: ''}, {repo, assetIssue: issue});
+    assert.equal(result.code, reason ? 1 : 0, result.output);
+    const summary = result.json('result.json');
+    assert.equal(summary.reason, reason);
+    assert.equal(summary.deadlineSeconds, 22260);
+    assert.deepEqual(result.calls, []);
+    if (reason === 'quality-assets') assert.match(readFileSync(join(result.results, 'quality-assets.txt'), 'utf8'),
+      /assets\/(?:answer-quality-v2\/answer-quality-v2|source-r2\/candidates)\.lock\.json/);
+    if (!reason) {
+      const bound = result.json('quality-source-binding.json').files;
+      for (const round of ['q1', 'r2', 'r1']) for (const file of ['candidates.json', 'candidates.lock.json'])
+        assert.match(bound[`planning/fixtures/grounded-prompt-candidates-${round}/${file}`], /^[a-f0-9]{64}$/);
+      assert.equal(bound['planning/fixtures/answer-quality-v2/answer-quality-v2.lock.json'], summary.fixtureLockSha256);
+      assert.equal(bound['planning/P2_S6C_DECISIONS_V1.md'], summary.rubricSha256);
+    }
+  }));
+}
+
+test('qualification refuses a v2 lock other than the frozen lock before building', () => withSandbox(async dir => {
+  const {repo, path} = qualificationMirror(dir, true, false);
+  const result = await run(dir, [...qualificationArgs, '--assets-only'], {PATH: path, ANDROID_SERIAL: ''}, {repo});
+  assert.equal(result.code, 1, result.output);
+  assert.equal(result.json('result.json').reason, 'heldout-v2-lock-mismatch');
+  assert.match(result.output, /answer-quality-v2 lock is not the frozen v2 lock/);
+  assert.equal(existsSync(join(dir, 'gradle.txt')), false, 'no build');
+  assert.deepEqual(result.calls, []);
+}));
+
+for (const [mode, reason, code] of [['resource-unknown-row', 'memory-stop', 'RESOURCE_UNKNOWN'],
+  ['low-memory-load', 'memory-stop', null], ['engine-unavailable-row', 'engine-unavailable', 'ENGINE_UNAVAILABLE']]) {
+  test(`qualification capture with ${mode} fails as ${reason} and keeps precheck evidence`, () => withSandbox(async dir => {
+    const {repo, path} = qualificationMirror(dir);
+    const result = await run(dir, qualificationArgs, {PATH: path, FAKE_QUALITY: mode}, {repo, finalization: 'clean'});
+    assert.equal(result.code, 1, result.output);
+    const summary = result.json('result.json');
+    assert.equal(summary.status, 'failed');
+    assert.equal(summary.reason, reason);
+    assert.equal(existsSync(join(result.results, 'capture-summary.json')), false, 'never bound as a capture');
+    const precheck = result.json('precheck.json');
+    assert.equal(precheck.complete, false);
+    if (code) assert.equal(precheck.cases.at(-3).error, code);
+  }));
+}
+
+for (const mode of ['resource-unknown-row', 'low-memory-load', 'engine-unavailable-row']) {
+  test(`legacy pair captures keep their handling of ${mode}`, () => withSandbox(async dir => {
+    const result = await run(dir, pairArgs, {FAKE_QUALITY: mode}, {finalization: 'clean'});
+    assert.equal(result.code, 0, result.output);
+    assert.equal(result.json('result.json').status, 'passed');
+    assert.equal(result.json('capture-summary.json').items, 80);
+  }));
+}
+
+test('qualification fake capture has 164 ordered SOURCES rows and validates both cooldowns', () => withSandbox(async dir => {
+  const {repo, path} = qualificationMirror(dir);
+  const result = await run(dir, qualificationArgs, {PATH: path}, {repo, finalization: 'clean'});
+  assert.equal(result.code, 0, result.output);
+  const summary = result.json('result.json'), capture = result.json('capture-summary.json');
+  const rows = result.json('answer-quality.json').cases;
+  assert.equal(capture.items, 164);
+  assert.equal(capture.rubricSha256, summary.rubricSha256);
+  assert.deepEqual(rows.map(row => [row.scope, row.candidateId]), Array.from({length: 164}, (_, index) =>
+    ['SOURCES', index < 82 ? 'v1' : 'exact-fixed']));
+  assert.deepEqual(result.json('answer-quality.json').candidateCooldowns.map(row => row.thermalStatusAtLoad), [0, 0]);
+  assert.match(readFileSync(join(result.results, 'instrumentation.txt'), 'utf8'), /OK \(2 tests\)/);
+}));
 const stopMeasureArgs = ['measure', '4096', '--repeat', '1'];
 
 for (const [probe, args] of [

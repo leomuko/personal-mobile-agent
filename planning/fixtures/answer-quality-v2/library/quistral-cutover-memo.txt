@@ -1,0 +1,21 @@
+# Quistral cutover memo draft
+
+Draft memo to the service desk about the Quistral switch. Imogen asked me to write it and she will send it out under her name.
+
+What is happening
+We are replacing Helmsby with Quistral. You will log in with your normal work account. The old Helmsby links will show a notice pointing you to the new address.
+
+When
+Here are the timings for the switch. The Quistral cutover date is 21 March 2027. Helmsby goes read-only at 18:00 the evening before, and Quistral opens to agents at 07:00 on the day.
+
+Go or no-go
+The go or no-go meeting is on 10 March 2027 at 16:00. Imogen, Kasimir and Rufus decide. If it is a no-go, the fallback slot is four weeks later.
+
+During cutover weekend
+The conference bridge for the weekend is on code 552019. Kasimir runs the data load, and Renske from Tessaline stays on the bridge from Friday evening. Pia Orrendell handles messages to staff.
+
+Hypercare
+For two weeks after cutover there is a Quistral help channel staffed from 07:00 to 20:00. Questions about missing tickets go to Kasimir. Questions about how to do things in Quistral go to the floor walkers, Ines Tarrowby and Duro Kelsamp.
+
+What agents need to do before cutover
+Finish the online module called Quistral Basics, which takes about 40 minutes. Close or reassign any Helmsby tickets you own that are older than 30 days. Check that your saved replies have been copied across; there are 214 shared replies on the list.

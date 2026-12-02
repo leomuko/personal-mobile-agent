@@ -3,7 +3,7 @@
 #   scripts/verify-chat-context.sh measure 2048|4096|8192 [--repeat 1-5]   context measurement (supervised)
 #   scripts/verify-chat-context.sh sqlcipher                               SQLCipher passage + grounding gate
 #   scripts/verify-chat-context.sh ui                                      S5 Compose UI tests + S24 captures
-#   scripts/verify-chat-context.sh quality --set tuning|heldout|dev [--passes 1|3] [--candidates r1|r2] [--assets-only]   S6 capture
+#   scripts/verify-chat-context.sh quality --set tuning|heldout|dev|heldout-v2 [--passes 1|3] [--candidates r1|r2|q1] [--assets-only]
 # Targets only dev.edgecompanion.app.secureqa and its test package: installs with `install -r`,
 # runs `am instrument`, never uninstalls, clears or touches debug/release data.
 # Both APKs are copied into this run's private results directory right after the build; only those
@@ -12,7 +12,7 @@
 # Bash 3.2 errexit ignores a failing bare [[ ]], so every gate is written `check || fail reason`.
 set -Eeuo pipefail
 
-usage() { printf 'Usage: %s measure 2048|4096|8192 [--repeat 1-5] | %s sqlcipher | %s ui | %s quality --set tuning|heldout|dev [--passes 1|3] [--candidates r1|r2] [--assets-only]\n' "$0" "$0" "$0" "$0" >&2; }
+usage() { printf 'Usage: %s measure 2048|4096|8192 [--repeat 1-5] | %s sqlcipher | %s ui | %s quality --set tuning|heldout|dev|heldout-v2 [--passes 1|3] [--candidates r1|r2|q1] [--assets-only]\n' "$0" "$0" "$0" "$0" >&2; }
 MODE="${1:-}"
 PROFILE=""
 REPEAT=""
@@ -23,7 +23,9 @@ QUALITY_CANDIDATE_ROUND=""
 QUALITY_CANDIDATE_LOCK=""
 QUALITY_FIXTURE="answer-quality-v1"
 QUALITY_ASSETS_ONLY=false
-QUALITY_DEV_SNAPSHOT=""
+QUALITY_ASSET_SNAPSHOT=""
+QUALITY_ASSET_FIXTURE="answer-quality-dev-v1"
+QUALITY_RUBRIC_SHA=""
 case "$MODE" in
   measure)
     [[ $# -eq 2 || $# -eq 4 ]] || { usage; exit 2; }
@@ -43,6 +45,7 @@ case "$MODE" in
     case "$QUALITY_SET" in
       tuning) QUALITY_ITEMS=10; QUALITY_SCOPE_BLOCKS=1 ;;
       heldout) QUALITY_ITEMS=102; QUALITY_SCOPE_BLOCKS=2 ;;
+      heldout-v2) QUALITY_ITEMS=82; QUALITY_SCOPE_BLOCKS=2; QUALITY_FIXTURE="answer-quality-v2" ;;
       dev) QUALITY_ITEMS=40; QUALITY_SCOPE_BLOCKS=1; QUALITY_FIXTURE="answer-quality-dev-v1" ;;
       *) usage; exit 2 ;;
     esac
@@ -60,7 +63,7 @@ case "$MODE" in
           QUALITY_PASSES="$2" ;;
         --candidates)
           [[ $# -ge 2 ]] || { usage; exit 2; }
-          [[ -z "$QUALITY_CANDIDATE_ROUND" && ( "$2" == r1 || "$2" == r2 ) ]] || { usage; exit 2; }
+          [[ -z "$QUALITY_CANDIDATE_ROUND" && ( "$2" == r1 || "$2" == r2 || "$2" == q1 ) ]] || { usage; exit 2; }
           QUALITY_CANDIDATE_ROUND="$2" ;;
         *) usage; exit 2 ;;
       esac
@@ -68,6 +71,12 @@ case "$MODE" in
     done
     QUALITY_PASSES="${QUALITY_PASSES:-1}"
     [[ "$QUALITY_SET" != dev || "$QUALITY_PASSES" == 1 ]] || { usage; exit 2; }
+    if [[ "$QUALITY_SET" == heldout-v2 ]]; then
+      [[ "$QUALITY_CANDIDATE_ROUND" == q1 && "$QUALITY_PASSES" == 1 ]] ||
+        { printf 'heldout-v2 requires --candidates q1 and one pass\n' >&2; exit 2; }
+    elif [[ "$QUALITY_CANDIDATE_ROUND" == q1 ]]; then
+      printf 'q1 requires --set heldout-v2\n' >&2; exit 2
+    fi
     [[ "$QUALITY_SET" != heldout || -z "$QUALITY_CANDIDATE_ROUND" ]] ||
       { printf 'Candidates are refused for heldout\n' >&2; exit 2; }
     [[ "$QUALITY_ASSETS_ONLY" == false || "$QUALITY_SET" == dev || -n "$QUALITY_CANDIDATE_ROUND" ]] ||
@@ -84,8 +93,9 @@ if [[ -n "$QUALITY_CANDIDATE_ROUND" ]]; then
   candidate_info="$(node --input-type=module -e '
     import { loadCandidates } from "./scripts/answer-quality.mjs";
     const candidates = loadCandidates(process.argv[1]);
+    if ((candidates.round === "q1") !== (process.argv[2] === "q1")) process.exit(1);
     console.log(candidates.lockSha256, candidates.entries.length);
-  ' "$QUALITY_CANDIDATE_DIR")" || { printf 'Candidate files or lock are invalid\n' >&2; exit 2; }
+  ' "$QUALITY_CANDIDATE_DIR" "$QUALITY_CANDIDATE_ROUND")" || { printf 'Candidate files or lock are invalid\n' >&2; exit 2; }
   read -r QUALITY_CANDIDATE_LOCK QUALITY_SCOPE_BLOCKS <<< "$candidate_info" || exit 2
   QUALITY_ITEMS=$((QUALITY_ITEMS * QUALITY_SCOPE_BLOCKS))
 fi
@@ -439,14 +449,16 @@ const bound = ['scripts/answer-quality.mjs',
   'androidApp/src/androidTest/kotlin/dev/edgecompanion/app/support/AnswerQualityFixture.kt',
   `planning/fixtures/${fixture}/${fixture}.lock.json`];
 if (candidateRound) {
-  if (fixture !== 'answer-quality-dev-v1')
+  if (fixture === 'answer-quality-v1')
     bound.push('planning/fixtures/answer-quality-dev-v1/answer-quality-dev-v1.lock.json');
   const candidateDir = `planning/fixtures/grounded-prompt-candidates-${candidateRound}`;
   bound.push(`${candidateDir}/candidates.json`, `${candidateDir}/candidates.lock.json`);
-  if (candidateRound === 'r2') {
-    const sourceDir = 'planning/fixtures/grounded-prompt-candidates-r1';
+  const sources = candidateRound === 'q1' ? ['r1', 'r2'] : candidateRound === 'r2' ? ['r1'] : [];
+  for (const source of sources) {
+    const sourceDir = `planning/fixtures/grounded-prompt-candidates-${source}`;
     bound.push(`${sourceDir}/candidates.json`, `${sourceDir}/candidates.lock.json`);
   }
+  if (candidateRound === 'q1') bound.push('planning/P2_S6C_DECISIONS_V1.md');
 }
 console.log(JSON.stringify({ promptVersion: 'grounded-prompt-v1', groundingSha256: hash(grounding),
   runtimeSourceSha256: hash(runtime), sampler,
@@ -456,16 +468,16 @@ JS
 
 # Read only the staged archive. Bound names are fixed or checked by loadFixture.
 verify_quality_assets() {
-  node --input-type=module - "$STAGED_TEST" "$QUALITY_DEV_SNAPSHOT" "$RESULTS" "$QUALITY_CANDIDATE_ROUND" "$QUALITY_CANDIDATE_LOCK" <<'JS'
+  node --input-type=module - "$STAGED_TEST" "$QUALITY_ASSET_SNAPSHOT" "$QUALITY_ASSET_FIXTURE" "$RESULTS" "$QUALITY_CANDIDATE_ROUND" "$QUALITY_CANDIDATE_LOCK" <<'JS'
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { devFixture, loadCandidates, loadFixture, sha256 } from './scripts/answer-quality.mjs';
+import { loadCandidateSnapshot, loadFixture, sha256 } from './scripts/answer-quality.mjs';
 
-const [apk, dev, results, round, candidateLock] = process.argv.slice(2);
+const [apk, snapshot, fixtureName, results, round, candidateLock] = process.argv.slice(2);
 const binding = JSON.parse(readFileSync(join(results, 'quality-source-binding.json'), 'utf8')).files;
-const devPrefix = `assets/${devFixture}/`;
-const devLockName = `${devFixture}.lock.json`;
+const prefix = `assets/${fixtureName}/`;
+const lockName = `${fixtureName}.lock.json`;
 const archive = (...args) => execFileSync('unzip', args, { timeout: 10_000 });
 const listed = archive('-Z1', apk).toString('utf8').trimEnd().split('\n');
 const expected = new Map();
@@ -474,30 +486,30 @@ const bind = (source, bytes) => {
 };
 
 try {
-  const fixture = loadFixture(dev, devFixture);
-  for (const name of [devLockName, ...Object.keys(fixture.lock.files)]) {
-    const bytes = readFileSync(join(dev, name));
-    if (name === devLockName) {
-      bind(`planning/fixtures/${devFixture}/${devLockName}`, bytes);
+  const fixture = loadFixture(snapshot, fixtureName);
+  for (const name of [lockName, ...Object.keys(fixture.lock.files)]) {
+    const bytes = readFileSync(join(snapshot, name));
+    if (name === lockName) {
+      bind(`planning/fixtures/${fixtureName}/${lockName}`, bytes);
     } else if (sha256(bytes) !== fixture.lock.files[name]) {
       throw new Error(`Dev snapshot differs from fixture lock: ${name}`);
     }
-    expected.set(devPrefix + name, bytes);
+    expected.set(prefix + name, bytes);
   }
-  if (listed.some(name => name.startsWith(devPrefix) && !name.endsWith('/') && !expected.has(name)))
-    throw new Error('Unexpected development asset');
+  if (listed.some(name => name.startsWith(prefix) && !name.endsWith('/') && !expected.has(name)))
+    throw new Error(round === 'q1' ? 'Unexpected qualification asset' : 'Unexpected development asset');
   if (round) {
     const dir = join(results, 'candidates');
-    const source = join(dir, 'source-r1');
-    loadCandidates(dir, candidateLock, source);
+    const sources = round === 'q1' ? ['r1', 'r2'] : round === 'r2' ? ['r1'] : [];
+    loadCandidateSnapshot(dir, candidateLock);
     for (const name of ['candidates.json', 'candidates.lock.json']) {
       const bytes = readFileSync(join(dir, name));
       bind(`planning/fixtures/grounded-prompt-candidates-${round}/${name}`, bytes);
       expected.set('assets/' + name, bytes);
-      if (round === 'r2') {
-        const original = readFileSync(join(source, name));
-        bind(`planning/fixtures/grounded-prompt-candidates-r1/${name}`, original);
-        expected.set('assets/source-r1/' + name, original);
+      for (const source of sources) {
+        const original = readFileSync(join(dir, `source-${source}`, name));
+        bind(`planning/fixtures/grounded-prompt-candidates-${source}/${name}`, original);
+        expected.set(`assets/source-${source}/${name}`, original);
       }
     }
   }
@@ -515,26 +527,30 @@ JS
 }
 
 quality_capture_failure() {
-  node --input-type=module - "$RESULTS/answer-quality.json" <<'JS'
+  node --input-type=module - "$RESULTS/answer-quality.json" "$QUALITY_SET" <<'JS'
 import { readFileSync } from 'node:fs';
 let report;
 try { report = JSON.parse(readFileSync(process.argv[2], 'utf8')); } catch { process.exit(0); }
 const cases = Array.isArray(report?.cases) ? report.cases : [];
 const loads = Array.isArray(report?.loadDiagnostics) ? report.loadDiagnostics : [];
-if (report?.runtimeError === 'THERMAL' || cases.some(row => row?.error === 'THERMAL') ||
-    loads.some(load => [load?.state?.error, load?.state?.commandError,
-      load?.engineLoad?.failureError].includes('THERMAL'))) console.log('thermal-stop');
+const stopped = code => report?.runtimeError === code || cases.some(row => row?.error === code) ||
+  loads.some(load => [load?.state?.error, load?.state?.commandError, load?.engineLoad?.failureError].includes(code));
+// S6c-C1: for qualification captures a memory stop or an evicted engine also ends the run (decisions section 3).
+const qualification = process.argv[3] === 'heldout-v2';
+if (stopped('THERMAL')) console.log('thermal-stop');
 else if (report?.preconditionFailure === 'thermal-cooldown-timeout') console.log('thermal-cooldown-timeout');
 else if (report?.failureType === 'HarnessInvariant') console.log('quality-invariant');
+else if (qualification && (stopped('LOW_MEMORY') || stopped('RESOURCE_UNKNOWN'))) console.log('memory-stop');
+else if (qualification && cases.some(row => row?.error === 'ENGINE_UNAVAILABLE')) console.log('engine-unavailable');
 JS
 }
 
 check_quality_report() {
-  node --input-type=module - "$RESULTS" "$RUN_ID" "$QUALITY_SET" "$QUALITY_PASSES" "$QUALITY_LOCK" "$MANIFEST" "$QUALITY_CANDIDATE_LOCK" <<'JS'
+  node --input-type=module - "$RESULTS" "$RUN_ID" "$QUALITY_SET" "$QUALITY_PASSES" "$QUALITY_LOCK" "$MANIFEST" "$QUALITY_CANDIDATE_LOCK" "$QUALITY_RUBRIC_SHA" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkRun, determinism, fixtureNameForSet, loadCandidates, loadFixture, schedule, sha256, validCandidateCooldowns } from './scripts/answer-quality.mjs';
-const [dir, runId, set, passes, lockHash, manifest, candidateLock] = process.argv.slice(2);
+import { checkRun, determinism, fixtureNameForSet, loadCandidateSnapshot, loadFixture, schedule, sha256, validCandidateCooldowns } from './scripts/answer-quality.mjs';
+const [dir, runId, set, passes, lockHash, manifest, candidateLock, rubricSha256] = process.argv.slice(2);
 const fail = reason => { console.log(reason); process.exit(1); };
 try {
   const fixture = loadFixture(join(dir, 'fixture'), fixtureNameForSet(set));
@@ -545,17 +561,20 @@ try {
   if (report.passes !== Number(passes)) fail('quality-passes');
   if ((report.candidateLockSha256 ?? '') !== candidateLock) fail('candidate-lock');
   const candidateSnapshot = join(dir, 'candidates');
-  const candidates = candidateLock ? loadCandidates(candidateSnapshot, candidateLock, join(candidateSnapshot, 'source-r1')) : null;
+  const candidates = candidateLock ? loadCandidateSnapshot(candidateSnapshot, candidateLock) : null;
   if (report.cases?.length !== schedule(fixture.items, set, Number(passes), candidates).length) fail('quality-items');
   const sha = JSON.parse(readFileSync(manifest, 'utf8')).artifact.sha256;
   if (report.modelSha256 !== sha || report.automaticFallback !== false) fail('quality-model');
+  if (set === 'heldout-v2' && Array.isArray(report.engineLoads) && !validCandidateCooldowns(report.candidateCooldowns, report.engineLoads))
+    fail('quality-cooldown-evidence');
   checkRun(report, fixture, true, candidates);
-  if (candidates && !validCandidateCooldowns(report.candidateCooldowns, report.engineLoads))
+  if (set !== 'heldout-v2' && candidates && !validCandidateCooldowns(report.candidateCooldowns, report.engineLoads))
     fail('quality-cooldown-evidence');
   writeFileSync(join(dir, 'capture-summary.json'), JSON.stringify({
     runId, set, passes: Number(passes), items: report.cases.length, determinism: determinism(report),
     reportSha256: sha256(bytes),
     ...(candidateLock ? {candidateLockSha256: candidateLock} : {}),
+    ...(rubricSha256 ? {rubricSha256} : {}),
   }, null, 2) + '\n');
 } catch { fail('quality-report'); }
 JS
@@ -667,7 +686,8 @@ finish() {
         REASON=thermal-stop
         STATUS=failed
       fi
-      if [[ "$MODE" == quality && ( "$REASON" == thermal-stop || "$REASON" == thermal-final-unavailable ) &&
+      if [[ "$MODE" == quality && ( "$REASON" == thermal-stop || "$REASON" == thermal-final-unavailable ||
+        "$REASON" == memory-stop || "$REASON" == engine-unavailable ) &&
         -f "$RESULTS/answer-quality.json" && ! -f "$RESULTS/precheck.json" ]]; then
         node scripts/answer-quality.mjs precheck "$RESULTS" || true
       fi
@@ -682,7 +702,7 @@ finish() {
     RESULT_REASON="$REASON" RESULT_STAGE="$STAGE" RESULT_EXIT="$code" RESULT_DEADLINE="$DEADLINE" \
     RESULT_DEADLINE_FORMULA="$DEADLINE_FORMULA" RESULT_DEADLINE_OVERRIDE="$DEADLINE_OVERRIDE" \
     RESULT_QUALITY_SET="$QUALITY_SET" RESULT_QUALITY_PASSES="$QUALITY_PASSES" RESULT_QUALITY_LOCK="$QUALITY_LOCK" \
-    RESULT_CANDIDATE_ROUND="$QUALITY_CANDIDATE_ROUND" RESULT_CANDIDATE_LOCK="$QUALITY_CANDIDATE_LOCK" \
+    RESULT_CANDIDATE_ROUND="$QUALITY_CANDIDATE_ROUND" RESULT_CANDIDATE_LOCK="$QUALITY_CANDIDATE_LOCK" RESULT_RUBRIC_SHA="$QUALITY_RUBRIC_SHA" \
     RESULT_ASSETS_ONLY="$QUALITY_ASSETS_ONLY" \
     RESULT_SUPERVISOR="$$" RESULT_MONITOR="$STARTED_MONITOR_PID" RESULT_INSTR="$STARTED_INSTR_PID" \
     node --input-type=module - "$RESULTS/result.json" <<'JS'
@@ -701,6 +721,7 @@ writeFileSync(process.argv[2], JSON.stringify({ runId: e.RESULT_RUN_ID, mode: e.
     qualityPasses: Number(e.RESULT_QUALITY_PASSES), fixtureLockSha256: e.RESULT_QUALITY_LOCK || null } : {}),
   ...(e.RESULT_ASSETS_ONLY === 'true' ? {assetsOnly: true} : {}),
   ...(e.RESULT_CANDIDATE_ROUND ? {candidateRound: e.RESULT_CANDIDATE_ROUND, candidateLockSha256: e.RESULT_CANDIDATE_LOCK} : {}),
+  ...(e.RESULT_RUBRIC_SHA ? {rubricSha256: e.RESULT_RUBRIC_SHA} : {}),
   recordedAt: new Date().toISOString() }, null, 2) + '\n');
 JS
   if [[ "$QUALITY_ASSETS_ONLY" == true ]]; then
@@ -717,30 +738,54 @@ trap 'exit 143' TERM
 printf 'Device-prep reports: %s\n' "$RESULTS"
 if [[ "$MODE" == quality ]]; then
   stage fixture
+  if [[ "$QUALITY_SET" == heldout-v2 ]]; then
+    [[ -f "$ROOT/planning/fixtures/$QUALITY_FIXTURE/$QUALITY_FIXTURE.lock.json" ]] || fail heldout-v2-fixture-missing
+    # S6c-C3: only the frozen v2 lock bytes are accepted.
+    node --input-type=module -e '
+      import { readFileSync } from "node:fs";
+      import { frozenV2FixtureLock, sha256 } from "./scripts/answer-quality.mjs";
+      if (sha256(readFileSync(process.argv[1])) !== frozenV2FixtureLock) process.exit(1);
+    ' "$ROOT/planning/fixtures/$QUALITY_FIXTURE/$QUALITY_FIXTURE.lock.json" || {
+      printf 'answer-quality-v2 lock is not the frozen v2 lock\n' >&2
+      fail heldout-v2-lock-mismatch
+    }
+    QUALITY_RUBRIC_SHA="$(node --input-type=module -e '
+      import { readFileSync } from "node:fs";
+      import { frozenRubricSha256, sha256 } from "./scripts/answer-quality.mjs";
+      const hash = sha256(readFileSync("planning/P2_S6C_DECISIONS_V1.md"));
+      if (hash !== frozenRubricSha256) process.exit(1);
+      console.log(hash);
+    ')" || fail quality-rubric-hash
+  fi
   cp -R "$ROOT/planning/fixtures/$QUALITY_FIXTURE" "$RESULTS/fixture" || fail fixture
   QUALITY_LOCK="$(node --input-type=module -e \
     'import { loadFixture } from "./scripts/answer-quality.mjs"; console.log(loadFixture(process.argv[1], process.argv[2]).lockSha256)' \
-    "$RESULTS/fixture" "$QUALITY_FIXTURE")" || fail fixture-hash
-  if [[ "$QUALITY_SET" == dev ]]; then
-    QUALITY_DEV_SNAPSHOT="$RESULTS/fixture"
+    "$RESULTS/fixture" "$QUALITY_FIXTURE")" || {
+      if [[ "$QUALITY_SET" == heldout-v2 ]]; then fail heldout-v2-fixture-unfrozen; fi
+      fail fixture-hash
+    }
+  if [[ "$QUALITY_SET" == dev || "$QUALITY_SET" == heldout-v2 ]]; then
+    QUALITY_ASSET_SNAPSHOT="$RESULTS/fixture"
+    QUALITY_ASSET_FIXTURE="$QUALITY_FIXTURE"
   elif [[ -n "$QUALITY_CANDIDATE_LOCK" ]]; then
-    QUALITY_DEV_SNAPSHOT="$RESULTS/dev-fixture"
-    cp -R "$ROOT/planning/fixtures/answer-quality-dev-v1" "$QUALITY_DEV_SNAPSHOT" || fail fixture
+    QUALITY_ASSET_SNAPSHOT="$RESULTS/dev-fixture"
+    cp -R "$ROOT/planning/fixtures/answer-quality-dev-v1" "$QUALITY_ASSET_SNAPSHOT" || fail fixture
   fi
   if [[ -n "$QUALITY_CANDIDATE_LOCK" ]]; then
     mkdir -m 700 "$RESULTS/candidates" || fail candidate-lock
     cp "$QUALITY_CANDIDATE_DIR/candidates.json" "$QUALITY_CANDIDATE_DIR/candidates.lock.json" "$RESULTS/candidates/" ||
       fail candidate-lock
-    if [[ "$QUALITY_CANDIDATE_ROUND" == r2 ]]; then
-      source_round="$ROOT/planning/fixtures/grounded-prompt-candidates-r1"
-      mkdir -m 700 "$RESULTS/candidates/source-r1" || fail candidate-lock
-      cp "$source_round/candidates.json" "$source_round/candidates.lock.json" "$RESULTS/candidates/source-r1/" ||
-        fail candidate-lock
-    fi
+    source_rounds=()
+    case "$QUALITY_CANDIDATE_ROUND" in r2) source_rounds=(r1) ;; q1) source_rounds=(r1 r2) ;; esac
+    for source_round in ${source_rounds[@]+"${source_rounds[@]}"}; do
+      source_dir="$ROOT/planning/fixtures/grounded-prompt-candidates-$source_round"
+      snapshot_dir="$RESULTS/candidates/source-$source_round"
+      mkdir -m 700 "$snapshot_dir" || fail candidate-lock
+      cp "$source_dir/candidates.json" "$source_dir/candidates.lock.json" "$snapshot_dir/" || fail candidate-lock
+    done
     node --input-type=module -e '
-      import { join } from "node:path";
-      import { loadCandidates } from "./scripts/answer-quality.mjs";
-      loadCandidates(process.argv[1], process.argv[2], join(process.argv[1], "source-r1"));
+      import { loadCandidateSnapshot } from "./scripts/answer-quality.mjs";
+      loadCandidateSnapshot(process.argv[1], process.argv[2]);
     ' "$RESULTS/candidates" "$QUALITY_CANDIDATE_LOCK" || fail candidate-lock
   fi
   quality_source_binding > "$RESULTS/quality-source-binding.json" || fail quality-source-binding
@@ -776,7 +821,7 @@ git diff --binary | shasum -a 256 > "$RESULTS/tracked-diff-sha256.txt" || fail b
 if [[ "$MODE" == quality ]]; then
   quality_source_binding | cmp - "$RESULTS/quality-source-binding.json" || fail quality-source-binding
 fi
-if [[ -n "$QUALITY_DEV_SNAPSHOT" ]]; then
+if [[ -n "$QUALITY_ASSET_SNAPSHOT" ]]; then
   stage quality-assets
   verify_staged || fail apk-integrity
   verify_quality_assets > "$RESULTS/quality-assets.txt" 2>&1 || fail quality-assets

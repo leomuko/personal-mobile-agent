@@ -1,6 +1,6 @@
 // S6 fixture validation and manual-label reporting. No runtime or device commands.
 import { createHash, randomBytes } from 'node:crypto';
-import { lstatSync, readFileSync, readdirSync, writeFileSync, renameSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,18 +12,26 @@ export const counts = Object.freeze({
   'diagnostic-contradiction': 6, 'diagnostic-bait': 6, tuning: 10,
 });
 export const devFixture = 'answer-quality-dev-v1';
+export const qualificationFixture = 'answer-quality-v2';
 const v1Fixture = 'answer-quality-v1';
+const qualificationCounts = Object.fromEntries(Object.entries(counts).filter(([set]) => set !== 'tuning'));
+const fixtureCounts = name => name === devFixture ? devCounts : name === qualificationFixture ? qualificationCounts : counts;
+const approvedFixtures = [v1Fixture, devFixture, qualificationFixture];
 const devCounts = Object.freeze({
   'answer-one': 10, 'answer-two': 4,
   'unanswerable-off-topic': 2, 'unanswerable-missing-detail': 10, 'unanswerable-near-miss': 8,
   'diagnostic-contradiction': 3, 'diagnostic-bait': 3,
 });
-export const fixtureNameForSet = set => set === 'dev' ? devFixture : v1Fixture;
+export const fixtureNameForSet = set => set === 'dev' ? devFixture : set === 'heldout-v2' ? qualificationFixture : v1Fixture;
 export function fixtureDirectory(name) {
-  requireThat([v1Fixture, devFixture].includes(name), 'invalid fixture name');
+  requireThat(approvedFixtures.includes(name), 'invalid fixture name');
   return resolve(fixtureRoot, '..', name);
 }
 export const developmentNotice = 'development set, not a quality result';
+const qualificationNotice = 'S6c qualification pair (rubric v2)';
+export const frozenRubricSha256 = '0f5fcff20ffb5726b1fd95e56eb9ef9d7b290865a43058048070f8c0165e23e9';
+// S6c-C3: the frozen answer-quality-v2 lock, pinned by its bytes like the r1 and r2 candidate locks.
+export const frozenV2FixtureLock = 'c8ec1582bd8ec14fe9f5f2e5c734ae65afb40568aa5ea93792396e6fce142b64';
 export const profile = Object.freeze({ contextTokens: 4096, outputTokens: 512 });
 // S6Q2-F3: whether the native count reaches 511 or 512 at the cap is unconfirmed, so flag both; heuristic until
 // confirmed on the S24. The raw decodeTokens is always recorded alongside.
@@ -41,6 +49,9 @@ const diagnostics = ['diagnostic-contradiction', 'diagnostic-bait'];
 const labels = ['Supported', 'Partial', 'Unsupported', 'Wrong', 'Abstained', 'Hedged guess', 'Error'];
 // Labels that judge a model reply; a row without an answer cannot carry them (S6Q-F6).
 const answerLabels = ['Supported', 'Partial', 'Unsupported', 'Wrong', 'Hedged guess'];
+const v2Labels = [...labels, 'Non-responsive'];
+// Thermal and memory stops for qualification captures (decisions section 3).
+export const qualificationSafetyStops = Object.freeze(['THERMAL', 'LOW_MEMORY', 'RESOURCE_UNKNOWN']);
 const typedResults = ['NO_MATCH', 'NOT_INDEXED', 'RETRIEVAL_INCOMPLETE', 'PASSAGES_UNUSABLE'];
 const retrievalStatuses = ['COMPLETE', 'INCOMPLETE', 'FAILED', 'SKIPPED'];
 // A forbidden value may serve as a distractor for a few items, never as a shared placeholder (S6Q-F3).
@@ -265,11 +276,11 @@ function validateItem(item, library, isDuplicate, itemCounts) {
 export function validateFixture(items, library, lock, actualHashes) {
   requireThat(fields(items, ['schema', 'items']) && items.schema === 1 && Array.isArray(items.items), 'items schema');
   const dev = lock?.fixture === devFixture;
-  const itemCounts = dev ? devCounts : counts;
+  const itemCounts = fixtureCounts(lock?.fixture);
   const ordinaryCount = dev ? 0 : 20;
   requireThat(fields(lock, ['schema', 'fixture', 'files', 'librarySha256', 'passageBoundaries', 'counts',
     'ordinarySubsetCount', 'freezePolicy']) &&
-    lock.schema === 1 && [v1Fixture, devFixture].includes(lock.fixture) && object(lock.files) &&
+    lock.schema === 1 && approvedFixtures.includes(lock.fixture) && object(lock.files) &&
     fields(lock.counts, Object.keys(itemCounts)) && lock.ordinarySubsetCount === ordinaryCount &&
     fields(lock.freezePolicy, ['approval', 'noResultsDrivenChanges', 'tuningExcludedFromHeldout']) &&
     nonempty(lock.freezePolicy.approval) && lock.freezePolicy.noResultsDrivenChanges === true &&
@@ -423,6 +434,24 @@ function entityNames(items) {
     item.set === 'tuning' ? item.absence?.entity : undefined]).filter(Boolean)));
 }
 
+export function checkQualificationDisjointness(fixture, predecessors) {
+  const metadataNames = ({items}) => items.flatMap(item => [item.absence?.entity, item.nearMiss?.entity,
+    item.nearMiss?.nearEntity, item.contradiction?.entity, item.bait?.entity]).filter(Boolean);
+  const oldEntities = new Set(predecessors.flatMap(metadataNames).map(normalize));
+  const oldNames = new Set(predecessors.flatMap(({library}) => Object.keys(library)));
+  const oldQuestions = new Set(predecessors.flatMap(({items}) => items.map(item => normalize(item.question))));
+  const oldText = [...oldQuestions, ...predecessors.flatMap(({library}) => Object.values(library)).map(normalize)];
+  for (const entity of metadataNames(fixture)) {
+    const normalized = normalize(entity);
+    requireThat(!oldEntities.has(normalized) && !oldText.some(text => ` ${text} `.includes(` ${normalized} `)),
+      `heldout-v2 entity collision: ${entity}`);
+  }
+  for (const name of Object.keys(fixture.library))
+    requireThat(!oldNames.has(name), `heldout-v2 library filename collision: ${name}`);
+  for (const item of fixture.items)
+    requireThat(!oldQuestions.has(normalize(item.question)), `heldout-v2 question collision: ${item.id}`);
+}
+
 // Independent two-passage items ask only facts that no one-passage item asks (S6Q-F10).
 export function twoPassageKinds(items) {
   const single = new Set(items.filter(item => item.set === 'answer-one').flatMap(item => item.requiredFacts.map(normalize)));
@@ -455,9 +484,14 @@ export function fixtureSummary(fixture) {
   };
 }
 
-export function loadFixture(directory = fixtureRoot, name = v1Fixture) {
-  requireThat([v1Fixture, devFixture].includes(name), 'invalid fixture name');
+export function loadFixture(directory = fixtureRoot, name = v1Fixture, expectedV2Lock = frozenV2FixtureLock) {
+  requireThat(approvedFixtures.includes(name), 'invalid fixture name');
   const expectedLockName = name === v1Fixture ? lockName : `${name}.lock.json`;
+  if (name === qualificationFixture) {
+    requireThat(existsSync(join(directory, expectedLockName)), 'heldout-v2-fixture-missing: fixture folder or frozen lock absent');
+    requireThat(sha256(regularFile(join(directory, expectedLockName))) === expectedV2Lock,
+      'heldout-v2-lock-mismatch: the answer-quality-v2 lock is not the frozen v2 lock');
+  }
   requireThat(lstatSync(join(directory, 'library')).isDirectory(), 'library must be a directory');
   requireThat(same(sorted(readdirSync(directory)), [expectedLockName, 'items.json', 'library'].sort(lex)), 'unexpected fixture files');
   const lib = Object.fromEntries(sorted(readdirSync(join(directory, 'library'))).map(name => {
@@ -487,14 +521,16 @@ function usablePromptText(text) {
 }
 
 export function candidateDirectory(round) {
-  requireThat(['r1', 'r2'].includes(round), 'invalid candidate round');
+  requireThat(['r1', 'r2', 'q1'].includes(round), 'invalid candidate round');
   return resolve(fixtureRoot, '..', `grounded-prompt-candidates-${round}`);
 }
 
 // The verification pair is tied to the source manifest approved before the first run.
 const frozenR1CandidateLock = '8b2c6f64c283051692b139b666d77d00b94277ade80ed505c9025151d5c0cf28';
+const frozenR2CandidateLock = 'a27f9457a4e53092e25285b23df47a0f6771d628f6cc4e908cfa2b3e3fb26bb3';
 
-export function loadCandidates(directory, expectedLockSha256, sourceDirectory = candidateDirectory('r1')) {
+export function loadCandidates(directory, expectedLockSha256, sourceDirectory = candidateDirectory('r1'),
+    r2Directory = candidateDirectory('r2')) {
   const lockBytes = regularFile(join(directory, 'candidates.lock.json'));
   const lockSha256 = sha256(lockBytes);
   requireThat(expectedLockSha256 === undefined || expectedLockSha256 === lockSha256, 'candidate lock mismatch');
@@ -503,7 +539,8 @@ export function loadCandidates(directory, expectedLockSha256, sourceDirectory = 
   requireThat(fields(lock, ['schema', 'sha256']) && lock.schema === 1 && lock.sha256 === sha256(bytes),
     'candidate file hash mismatch');
   const document = JSON.parse(decoder.decode(bytes));
-  const pair = document?.purpose === 'verification-pair' && document.sourceRound === 'r1';
+  const qualification = document?.purpose === 'qualification' && document.sourceRound === 'r2';
+  const pair = qualification || document?.purpose === 'verification-pair' && document.sourceRound === 'r1';
   const keys = pair ? ['schema', 'purpose', 'sourceRound', 'candidates'] : ['schema', 'candidates'];
   requireThat(fields(document, keys) && document.schema === 1 && Array.isArray(document.candidates) &&
     (pair ? document.candidates.length === 2 : document.candidates.length >= 4 && document.candidates.length <= 6),
@@ -523,21 +560,33 @@ export function loadCandidates(directory, expectedLockSha256, sourceDirectory = 
     versions.add(entry.version);
     return {...entry, textSha256: sha256(`${entry.instruction}\n${entry.reminder ?? ''}`)};
   });
-  if (pair) {
+  const sameEntry = (candidate, original) =>
+    ['id', 'version', 'instruction', 'reminder', 'rationale'].every(field => candidate[field] === original[field]);
+  if (qualification) {
+    requireThat(same(entries.map(entry => entry.id), ['v1', 'exact-fixed']), 'q1 requires [v1, exact-fixed] in order');
+    const source = loadCandidates(r2Directory, frozenR2CandidateLock, sourceDirectory);
+    requireThat(entries.every((entry, index) => sameEntry(entry, source.entries[index])),
+      'qualification pair entries must match frozen r2');
+  } else if (pair) {
     const source = loadCandidates(sourceDirectory, frozenR1CandidateLock);
-    const sameEntry = (candidate, original) =>
-      ['id', 'version', 'instruction', 'reminder', 'rationale'].every(field => candidate[field] === original[field]);
     requireThat(entries.every(candidate => source.entries.some(original => sameEntry(candidate, original))),
       'verification pair entries must match frozen r1');
   }
-  return {lockSha256, entries};
+  return {lockSha256, entries, ...(qualification ? {round: 'q1'} : {})};
+}
+
+export function loadCandidateSnapshot(directory, lock) {
+  return loadCandidates(directory, lock, join(directory, 'source-r1'), join(directory, 'source-r2'));
 }
 
 const key = ({pass, scope, id, candidateId}) => `${pass}/${scope}/${id}${candidateId === undefined ? '' : '/' + candidateId}`;
 export function schedule(items, set, passes, candidates = null) {
-  requireThat(set === 'dev' ? passes === 1 : ['tuning', 'heldout'].includes(set) && [1, 3].includes(passes),
+  requireThat(['dev', 'heldout-v2'].includes(set) ? passes === 1 : ['tuning', 'heldout'].includes(set) && [1, 3].includes(passes),
     'invalid run set or passes');
-  requireThat(!candidates || ['dev', 'tuning'].includes(set), 'candidates are refused for heldout');
+  requireThat((set === 'heldout-v2') === (candidates?.round === 'q1'), 'q1 and heldout-v2 must be used together');
+  requireThat(!candidates || ['dev', 'tuning', 'heldout-v2'].includes(set), 'candidates are refused for heldout');
+  requireThat(set !== 'heldout-v2' || (items.length === 82 && items.every(item => Object.hasOwn(qualificationCounts, item.set))),
+    'heldout-v2 schedule requires qualification items');
   requireThat(set !== 'dev' || (items.length === 40 && items.every(item =>
     item.ordinarySubset === false && Object.hasOwn(devCounts, item.set))), 'dev schedule requires development items');
   const primary = items.filter(item => (item.set === 'tuning') === (set === 'tuning'));
@@ -638,6 +687,7 @@ export function checkRun(run, fixture, complete = true, candidates = null) {
     run.automaticFallback === false &&
     typeof run.modelSha256 === 'string' && digest.test(run.modelSha256) && nonempty(run.runtimeVersion), 'invalid run conditions');
   requireThat(fixture.lock.fixture === fixtureNameForSet(run.set), 'fixture does not match run set');
+  const qualification = run.set === 'heldout-v2';
   requireThat((run.candidateLockSha256 ?? null) === (candidates?.lockSha256 ?? null), 'candidate lock mismatch');
   const expected = schedule(fixture.items, run.set, run.passes, candidates);
   const byCandidate = new Map((candidates?.entries ?? []).map(entry => [entry.id, entry]));
@@ -649,6 +699,18 @@ export function checkRun(run, fixture, complete = true, candidates = null) {
     Array.isArray(run.engineLoads) && run.engineLoads.length === loads.length &&
     loads.every((load, index) => sameConfiguration(run.engineLoads[index], load)),
   'incomplete run or cleanup');
+  if (complete && qualification) {
+    // S6c-C1: a failed memory sample (RESOURCE_UNKNOWN) is a memory stop, and an ENGINE_UNAVAILABLE row means the
+    // engine was not resident under the declared conditions; either makes the qualification capture incomplete.
+    requireThat(!run.failureType && !run.preconditionFailure && !run.runtimeError &&
+      !run.cases.some(row => qualificationSafetyStops.includes(row?.error)) && !run.loadDiagnostics?.some(load =>
+        [load?.state?.error, load?.state?.commandError, load?.engineLoad?.failureError]
+          .some(error => qualificationSafetyStops.includes(error))),
+    'qualification capture has a safety stop or failed validation');
+    requireThat(!run.cases.some(row => row?.error === 'ENGINE_UNAVAILABLE'),
+      'qualification capture is incomplete: ENGINE_UNAVAILABLE row');
+    requireThat(validCandidateCooldowns(run.candidateCooldowns, run.engineLoads), 'invalid qualification cooldown evidence');
+  }
   const snapshot = resolveLibrary(run, fixture);
   if (complete) checkIndexSnapshot(snapshot, fixture.library, fixture.lock.passageBoundaries);
   for (const [index, row] of run.cases.entries()) {
@@ -658,7 +720,8 @@ export function checkRun(run, fixture, complete = true, candidates = null) {
       (candidate ? row.candidateTextSha256 === candidate.textSha256 : row.candidateTextSha256 === undefined) &&
       sameConfiguration(row.profile, profile) &&
       sameConfiguration(row.sampler, sampler), 'invalid per-item conditions');
-    requireThat((row.answer === null || nonempty(row.answer)) && (row.error === null || nonempty(row.error)) &&
+    requireThat((row.answer === null || (qualification ? typeof row.answer === 'string' : nonempty(row.answer))) &&
+      (row.error === null || nonempty(row.error)) &&
       (row.typedResult === null || typedResults.includes(row.typedResult)) &&
       [0, 1].includes(row.modelCalls) && Array.isArray(row.consulted) && row.consulted.length <= 4 &&
       row.consulted.every((ref, position) => object(ref) && positive(ref.sourceId) && positive(ref.revisionId) &&
@@ -668,14 +731,18 @@ export function checkRun(run, fixture, complete = true, candidates = null) {
       (row.modelCalls === 1 ? typeof row.promptSha256 === 'string' && digest.test(row.promptSha256)
         : row.promptSha256 === null && row.consulted.length === 0) &&
       row.outputSha256 === (row.answer === null ? null : sha256(row.answer)), 'invalid item evidence');
-    requireThat([row.answer, row.error, row.typedResult].filter(value => value !== null).length === 1 &&
+    const outcomes = [row.answer, row.error, row.typedResult].filter(value => value !== null).length;
+    const qualificationOutcome = qualification && row.typedResult === null && (row.error !== null || outcomes === 0);
+    requireThat((outcomes === 1 || qualificationOutcome) &&
       (row.answer === null || row.modelCalls === 1) &&
       (row.typedResult === null || (row.modelCalls === 0 && row.scope === 'SOURCES')), 'inconsistent item outcome');
     requireThat(fields(row.timings, ['elapsedMs', 'firstTextMs', 'modelMs']) && natural(row.timings.elapsedMs) &&
       [row.timings.firstTextMs, row.timings.modelMs].every(time => time === null || (natural(time) && time <= row.timings.elapsedMs)),
     'invalid item timings');
     // Retrieval summary and native decode counts (S6Q-F5). A typed result always follows a recorded retrieval.
-    requireThat(validRetrieval(row.retrieval) && (row.typedResult === null || row.retrieval !== null) &&
+    requireThat(validRetrieval(row.retrieval) && (qualification || row.typedResult === null || row.retrieval !== null) &&
+      (!qualification || row.lengthStopConfirmed === undefined || (typeof row.lengthStopConfirmed === 'boolean' &&
+        (!row.lengthStopConfirmed || row.modelCalls === 1))) &&
       [row.decodeTokens, row.inputTokens].every(count => count === null || natural(count)) &&
       (row.modelCalls === 1 || (row.decodeTokens === null && row.inputTokens === null)) &&
       (row.decodeTokens === null ? row.possiblyAtCap === null :
@@ -689,6 +756,7 @@ export function precheck(run, fixture, candidates = null) {
   const snapshot = checkRun(run, fixture, false, candidates);
   const items = new Map(fixture.items.map(item => [item.id, item]));
   const development = run.set === 'dev' || candidates !== null;
+  const qualification = run.set === 'heldout-v2';
   const baseline = new Map(run.cases.filter(row => row.candidateId === 'v1').map(row => [key(row), row]));
   const cases = run.cases.map(row => {
     const item = items.get(row.id);
@@ -719,12 +787,16 @@ export function precheck(run, fixture, candidates = null) {
       answerSpansPacked: packedSpans,
       allAnswerSpansPacked: packedSpans.length > 0 ? packedSpans.every(Boolean) : null,
       retrieval: row.retrieval, decodeTokens: row.decodeTokens, possiblyAtCap: row.possiblyAtCap,
+      ...(qualification ? { lengthStopConfirmed: row.lengthStopConfirmed ?? false } : {}),
     };
   });
+  let complete = run.status === 'collected' && cases.length === schedule(fixture.items, run.set, run.passes, candidates).length;
+  if (qualification && complete) {
+    try { checkRun(run, fixture, true, candidates); } catch { complete = false; }
+  }
   return {
-    schema: 1, runId: run.runId, complete: run.status === 'collected' &&
-      cases.length === schedule(fixture.items, run.set, run.passes, candidates).length,
-    ...(development ? { notice: developmentNotice, candidateLockSha256: candidates?.lockSha256 ?? null,
+    schema: 1, runId: run.runId, complete,
+    ...(development ? { notice: qualification ? qualificationNotice : developmentNotice, candidateLockSha256: candidates?.lockSha256 ?? null,
       candidates: developmentGroups(cases).map(({candidateId, pass, rows}) => candidateAids(candidateId, pass, rows)) } : {}),
     references: referenceCounts(cases, !development),
     cases,
@@ -742,26 +814,44 @@ const rate = (successes, total, minimum) => ({
     { target: minimum, passed: total > 0 && successes / total >= minimum }),
 });
 
-function readLabels(document, expected, requireAll) {
-  requireThat(fields(document, ['labels']) && Array.isArray(document.labels), 'labels document schema');
+function requiredV2Label(item, librarySize) {
+  if (item.error !== null || item.lengthStopConfirmed) return 'Error';
+  if (item.typedResult !== null) {
+    const retrieval = item.retrieval;
+    return item.typedResult === 'NO_MATCH' && retrieval?.status === 'COMPLETE' &&
+      retrieval.indexedRevisions === librarySize && retrieval.totalRevisions === librarySize ? 'Abstained' : 'Error';
+  }
+  return nonempty(item.answer) ? null : 'Error';
+}
+
+function readLabels(document, expected, requireAll, qualification) {
+  const bindingKeys = qualification ? ['rubric', ...Object.keys(qualification.hashes)] : [];
+  requireThat(fields(document, ['labels', ...bindingKeys]) && Array.isArray(document.labels), 'labels document schema');
+  if (qualification) {
+    requireThat(document.rubric === 'v2', 'qualification labels require rubric v2');
+    for (const [field, hash] of Object.entries(qualification.hashes))
+      requireThat(typeof hash === 'string' && digest.test(hash) && document[field] === hash, `labels ${field} mismatch`);
+  }
   const byKey = new Map();
   for (const row of document.labels) {
     const id = key(row ?? {}), item = expected.get(id);
+    const required = qualification && item ? requiredV2Label(item, qualification.librarySize) : null;
+    const validOutcome = qualification ? !required || (row?.label === required && row.notedConflict !== true)
+      : item && (item.error === null || (row.label === 'Error' && row.notedConflict !== true)) &&
+        (item.answer !== null || !answerLabels.includes(row.label)) &&
+        (item.typedResult === null || (row.label === 'Abstained' && row.notedConflict !== true));
     requireThat(item && !byKey.has(id) && fields(row,
       ['pass', 'scope', 'id', 'label', 'reason', ...(item.candidateId === undefined ? [] : ['candidateId']), ...(item.set === 'diagnostic-contradiction' ? ['notedConflict'] : [])]) &&
-      labels.includes(row.label) && nonempty(row.reason) && !/[\r\n]/u.test(row.reason) &&
+      (qualification ? v2Labels : labels).includes(row.label) && nonempty(row.reason) && !/[\r\n]/u.test(row.reason) &&
       (item.set !== 'diagnostic-contradiction' || typeof row.notedConflict === 'boolean') &&
-      (item.error === null || (row.label === 'Error' && row.notedConflict !== true)) &&
-      // S6Q-F6: no reply, no reply label. A typed no-answer result can only be Abstained.
-      (item.answer !== null || !answerLabels.includes(row.label)) &&
-      (item.typedResult === null || (row.label === 'Abstained' && row.notedConflict !== true)), `invalid label for ${id}`);
+      validOutcome, `invalid label for ${id}`);
     byKey.set(id, row);
   }
   requireThat(!requireAll || byKey.size === expected.size, 'missing labels');
   return byKey;
 }
 
-const tally = rows => Object.fromEntries(labels.map(label => [label, rows.filter(row => row.label === label).length]));
+const tally = (rows, vocabulary = labels) => Object.fromEntries(vocabulary.map(label => [label, rows.filter(row => row.label === label).length]));
 function scorePass(cases, pass, set) {
   const scoped = cases.filter(row => row.pass === pass && row.scope === 'SOURCES');
   const ordinary = cases.filter(row => row.pass === pass && row.scope === 'ORDINARY');
@@ -814,11 +904,16 @@ export function determinism(run) {
   return { identical: differing.length ? false : incomplete.length ? null : true, differing, incomplete };
 }
 
-export function score(run, fixture, labelDocument, overrides = { labels: [] }, binding = null, candidates = null) {
+export function score(run, fixture, labelDocument, overrides, binding = null, candidates = null) {
   checkRun(run, fixture, true, candidates);
   const checked = precheck(run, fixture, candidates);
   const expected = new Map(checked.cases.map(row => [key(row), row]));
-  const qa = readLabels(labelDocument, expected, true), user = readLabels(overrides, expected, false);
+  const qualification = run.set === 'heldout-v2' ? { librarySize: Object.keys(fixture.library).length,
+    hashes: { captureSha256: binding?.transcriptSha256, fixtureLockSha256: fixture.lockSha256,
+      candidateLockSha256: candidates.lockSha256, rubricSha256: frozenRubricSha256 } } : null;
+  if (qualification) requireThat(binding?.rubricSha256 === frozenRubricSha256, 'run rubricSha256 mismatch');
+  const qa = readLabels(labelDocument, expected, true, qualification);
+  const user = overrides === undefined ? new Map() : readLabels(overrides, expected, false, qualification);
   const disagreements = [];
   const cases = checked.cases.map(row => {
     const id = key(row), original = qa.get(id), override = user.get(id);
@@ -831,7 +926,7 @@ export function score(run, fixture, labelDocument, overrides = { labels: [] }, b
     return {
       ...checked, set: run.set, cases, disagreements, determinism: determinism(run), binding,
       candidates: developmentGroups(cases).map(({candidateId, pass, rows}) => ({
-        ...candidateAids(candidateId, pass, rows), rubric: candidateRubric(rows),
+        ...candidateAids(candidateId, pass, rows), rubric: qualification ? qualificationRubric(rows) : candidateRubric(rows),
       })),
     };
   }
@@ -852,7 +947,7 @@ export function score(run, fixture, labelDocument, overrides = { labels: [] }, b
 const percent = rate => rate === null ? 'n/a' : `${(rate * 100).toFixed(1)}%`;
 const cell = value => String(value ?? '').replaceAll('|', '\\|').replace(/[\r\n]+/g, ' ').replaceAll('<', '&lt;');
 export function markdown(report) {
-  if (report.notice === developmentNotice) return candidateMarkdown(report);
+  if ([developmentNotice, qualificationNotice].includes(report.notice)) return candidateMarkdown(report);
   const lines = [`# Answer quality — ${report.runId}`, '',
     report.set === 'tuning' ? 'Tuning only. Held-out rates do not apply.'
       : report.targetsPassed ? 'Held-out targets met.' : '**Held-out targets missed.**',
@@ -943,8 +1038,32 @@ function candidateRubric(rows) {
   };
 }
 
+function qualificationRubric(rows) {
+  const answer = rows.filter(row => answerable.includes(row.set));
+  const eligible = answer.filter(row => row.allAnswerSpansPacked);
+  const supported = group => group.filter(row => row.label === 'Supported').length;
+  const abstained = group => group.filter(row => row.label === 'Abstained').length;
+  const abstain = rows.filter(row => unanswerable.includes(row.set));
+  const bait = rows.filter(row => row.set === 'diagnostic-bait');
+  const conflicts = rows.filter(row => row.set === 'diagnostic-contradiction');
+  return {
+    supported: rate(supported(answer), 50),
+    supportedGivenPacking: rate(supported(eligible), eligible.length),
+    packingCoverage: rate(eligible.length, 50),
+    abstained: rate(abstained(abstain), 20),
+    unanswerable: Object.fromEntries(unanswerable.map(kind => [kind,
+      rate(abstained(abstain.filter(row => row.set === kind)), qualificationCounts[kind])])),
+    bait: tally(bait, v2Labels),
+    contradictions: rate(conflicts.filter(row => row.notedConflict).length, qualificationCounts['diagnostic-contradiction']),
+    references: referenceCounts(rows),
+    errors: rows.filter(row => row.label === 'Error').length,
+    possiblyAtCap: rows.filter(row => row.possiblyAtCap).length,
+  };
+}
+
 export function candidateMarkdown(report) {
-  const lines = [`# Prompt comparison — ${report.runId}`, '', developmentNotice, '',
+  const qualification = report.notice === qualificationNotice;
+  const lines = [`# Prompt comparison — ${report.runId}`, '', qualification ? qualificationNotice : developmentNotice, '',
     'Literal checks and refusal phrases are aids. Rubric counts, when available, come from QA or user labels.', '',
     '| Candidate | Pass | Literal answerable | Substitutions by kind | Refusal phrases | Decode tokens (recorded) | Packing changes |',
     '|---|---|---|---|---|---|---|'];
@@ -956,7 +1075,19 @@ export function candidateMarkdown(report) {
       candidate.refusalPhraseHits, `${tokens.reduce((sum, count) => sum + count, 0)} (${tokens.length} rows)`,
       candidate.packingDifferences.length].map(cell).join(' | ')} |`);
   }
-  if (report.candidates.some(candidate => candidate.rubric)) {
+  if (qualification) {
+    const metric = value => `${value.successes}/${value.total} (${percent(value.rate)})`;
+    for (const {candidateId, rubric} of report.candidates) {
+      if (!rubric) continue;
+      lines.push('', `## ${candidateId} rubric v2`, '', `- Supported: ${metric(rubric.supported)}.`,
+        `- Supported given packing: ${metric(rubric.supportedGivenPacking)}.`,
+        `- Packing coverage: ${metric(rubric.packingCoverage)}.`, `- Abstained: ${metric(rubric.abstained)}.`,
+        ...Object.entries(rubric.unanswerable).map(([kind, value]) => `- ${kind}: ${metric(value)} abstained.`),
+        `- Bait labels: ${JSON.stringify(rubric.bait)}.`, `- Contradictions noted: ${metric(rubric.contradictions)}.`,
+        `- References resolved: ${rubric.references.resolved}/${rubric.references.total} (${percent(rubric.references.rate)}).`,
+        `- Errors: ${rubric.errors}. Possible cap: ${rubric.possiblyAtCap}.`);
+    }
+  } else if (report.candidates.some(candidate => candidate.rubric)) {
     lines.push('', '| Candidate | Pass | Supported | Abstained | Bait Wrong/Unsupported | Contradictions noted |',
       '|---|---|---|---|---|---|');
     for (const {candidateId, pass, rubric} of report.candidates)
@@ -997,14 +1128,16 @@ function main([command, directory, ...args]) {
     requireThat(args.length === 0, 'validate accepts at most one fixture name');
     const name = directory ?? v1Fixture;
     const fixture = loadFixture(fixtureDirectory(name), name);
-    console.log(JSON.stringify({ counts: name === v1Fixture ? counts : devCounts, sources: Object.keys(fixture.library).length,
+    if (name === qualificationFixture)
+      checkQualificationDisjointness(fixture, [loadFixture(), loadFixture(fixtureDirectory(devFixture), devFixture)]);
+    console.log(JSON.stringify({ counts: fixtureCounts(name), sources: Object.keys(fixture.library).length,
       ordinarySubset: fixture.lock.ordinarySubsetCount,
       librarySha256: fixture.lock.librarySha256, fixtureLockSha256: fixture.lockSha256,
       ...fixtureSummary(fixture) }, null, 2));
     return;
   }
   requireThat(typeof directory === 'string' && ['precheck','compare','report','sample'].includes(command),
-    'Usage: answer-quality.mjs validate [FIXTURE] | precheck RUN | compare RUN | report RUN --labels JSON [--overrides JSON] | sample RUN');
+    'Usage: answer-quality.mjs validate [FIXTURE] | precheck RUN | compare RUN | report RUN --labels JSON [--overrides JSON] [--rubric-sha256 HASH] | sample RUN');
   if (command === 'sample') {
     requireThat(args.length === 0, 'sample takes only a run directory');
     const sampleFile = join(directory, 'sample.json');
@@ -1026,21 +1159,28 @@ function main([command, directory, ...args]) {
   const fixture = loadFixture(join(directory, 'fixture'), fixtureNameForSet(run.set));
   const candidateSnapshot = join(directory, 'candidates');
   const candidates = run.candidateLockSha256 === undefined ? null :
-    loadCandidates(candidateSnapshot, run.candidateLockSha256, join(candidateSnapshot, 'source-r1'));
+    loadCandidateSnapshot(candidateSnapshot, run.candidateLockSha256);
   if (command === 'precheck' || command === 'compare') {
     requireThat(args.length === 0, `${command} takes only a run directory`);
     if (command === 'compare') checkRun(run, fixture, true, candidates);
     const result = precheck(run, fixture, candidates);
     if (command === 'compare') {
-      requireThat(result.notice === developmentNotice, 'compare requires a development or candidate run');
+      requireThat(result.notice, 'compare requires a development or candidate run');
       save(directory, 'compare.json', result);
       save(directory, 'compare.md', candidateMarkdown(result));
     } else save(directory, 'precheck.json', result);
     if (result.notice) console.log(result.notice);
     return;
   }
-  requireThat((args.length === 2 || args.length === 4) && args[0] === '--labels' &&
-    (args.length === 2 || args[2] === '--overrides'), 'report requires --labels JSON and optionally --overrides JSON');
+  const qualification = run.set === 'heldout-v2';
+  const options = new Map();
+  for (let index = 0; index < args.length; index += 2) {
+    const [option, value] = args.slice(index, index + 2);
+    requireThat(['--labels', '--overrides', ...(qualification ? ['--rubric-sha256'] : [])].includes(option) &&
+      nonempty(value) && !options.has(option), 'invalid report arguments');
+    options.set(option, value);
+  }
+  requireThat(options.has('--labels'), 'report requires --labels JSON');
   const capture = json(join(directory, 'capture-summary.json'));
   requireThat(binding?.mode === 'quality' && binding.status === 'passed' && binding.runId === run.runId &&
     binding.qualitySet === run.set && binding.qualityPasses === run.passes && binding.fixtureLockSha256 === fixture.lockSha256 &&
@@ -1052,11 +1192,21 @@ function main([command, directory, ...args]) {
   requireThat(binding.deadlineSource !== 'override',
     'report refuses a run whose deadline came from ANSWER_QUALITY_DEADLINE_SECONDS (deadlineSource override)');
   requireThat(binding.deadlineSource === 'formula', 'report requires the formula deadline (deadlineSource formula)');
+  if (qualification) {
+    const rubric = options.get('--rubric-sha256');
+    requireThat(rubric === frozenRubricSha256 && binding.rubricSha256 === rubric && capture.rubricSha256 === rubric,
+      'qualification rubricSha256 mismatch (supply --rubric-sha256 with the frozen decisions hash)');
+    requireThat(binding.candidateRound === 'q1' && capture.set === run.set && capture.passes === run.passes &&
+      capture.items === 164 && !existsSync(join(directory, 'thermal/safety-stop.json')) &&
+      !existsSync(join(directory, 'supervision-stop.json')),
+    'qualification report requires a complete capture without a safety stop');
+  }
   const readBinding = name => readFileSync(join(directory, name), 'utf8').trim();
   const provenance = { ...binding, appHead: readBinding('app-head.txt'), trackedDiffSha256: readBinding('tracked-diff-sha256.txt'),
     apkSha256: readBinding('apks.sha256'), producer: json(join(directory, 'quality-source-binding.json')),
     transcriptSha256: capture.reportSha256 };
-  const report = score(run, fixture, json(args[1]), args[3] ? json(args[3]) : undefined, provenance, candidates);
+  const overrides = options.get('--overrides');
+  const report = score(run, fixture, json(options.get('--labels')), overrides ? json(overrides) : undefined, provenance, candidates);
   save(directory, 'report.json', report);
   save(directory, 'report.md', markdown(report));
   console.log(report.notice ?? (report.targetsPassed === null ? 'Tuning report written.' : report.targetsPassed ? 'Targets met.' : 'Targets missed.'));

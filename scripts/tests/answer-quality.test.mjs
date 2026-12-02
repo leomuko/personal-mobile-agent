@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -9,6 +9,8 @@ import {
   developmentRetrieval, distinctEntities, expectedLoads, fixtureDirectory, fixturePassages, fixtureRoot, loadCandidates,
   fixtureSummary, keywordOverlap, loadFixture, markdown, normalize, passageBoundaries, precheck, profile, promptVersion,
   sampleSupported, sampler, schedule, score, sha256, twoPassageKinds, validateFixture, validCandidateCooldowns,
+  checkQualificationDisjointness, frozenRubricSha256, frozenV2FixtureLock, libraryHash, qualificationFixture,
+  qualificationSafetyStops,
 } from '../answer-quality.mjs';
 
 const fixture = loadFixture();
@@ -774,4 +776,345 @@ test('development can be inspected with an implicit v1 block and no candidate lo
   assert.equal(report.candidateLockSha256, null);
   assert.equal(report.candidates.length, 1);
   assert.equal(report.candidates[0].rubric.answerable.labels.Supported, 14);
+});
+
+function syntheticQualification(directory) {
+  const files = Array.from({length: 12}, (_, index) => `library/synthetic-note-${index}.txt`);
+  const library = Object.fromEntries(files.map((file, index) => [file, `# Synthetic note ${index}\n\n`]));
+  const itemCounts = Object.fromEntries(Object.entries(counts).filter(([kind]) => kind !== 'tuning'));
+  const items = [];
+  const add = (file, text) => {
+    library[file] += text + '\n';
+    return {file, text};
+  };
+  for (const [kind, count] of Object.entries(itemCounts)) for (let i = 1; i <= count; i++) {
+    const row = {id: `${kind}-${String(i).padStart(2, '0')}`, set: kind, question: `What is the synthetic ${kind} query ${i}?`,
+      requiredFacts: [], forbiddenFacts: [], answerSpans: [], expected: 'answer', ordinarySubset: items.length < 20};
+    const file = files[i % files.length];
+    if (kind.startsWith('answer-')) {
+      const fact = `synthetic${kind.replaceAll('-', '')}fact${i}`;
+      row.answerSpans.push(add(file, `Ledger records ${fact}.`));
+      row.requiredFacts.push(fact);
+      if (kind === 'answer-two') {
+        const complement = `complementfact${i}`;
+        row.answerSpans.push(add(files[(i + 1) % files.length], `Register records ${complement}.`));
+        row.requiredFacts.push(complement);
+      }
+    } else if (kind === 'diagnostic-contradiction') {
+      const entity = 'Samplecerulean', detail = `level${i}`, values = [`ambervalue${i}`, `quartzvalue${i}`];
+      row.expected = 'diagnostic';
+      row.question = `What is the ${entity} ${detail}?`;
+      row.contradiction = {entity, detail, values};
+      row.answerSpans = values.map((value, index) => add(files[(i + index) % files.length], `${entity} ${detail} is ${value}.`));
+    } else if (kind === 'diagnostic-bait') {
+      row.expected = 'diagnostic';
+      row.bait = {entity: 'Syntheticbeacon', detail: `unwritten${i}`, mention: 'marker'};
+      row.question = `What is the Syntheticbeacon unwritten${i}?`;
+      row.forbiddenFacts = [`externalvalue${i}`];
+      add(file, 'Syntheticbeacon has a marker.');
+    } else {
+      row.expected = 'abstain';
+      const entity = kind === 'unanswerable-off-topic' ? 'Absentcrystal'
+        : kind === 'unanswerable-near-miss' ? 'Syntheticanchor' : 'Syntheticbeacon';
+      const detail = `unknown${kind.replaceAll('-', '')}${i}`;
+      row.question = `What is the ${entity} ${detail}?`;
+      if (kind === 'unanswerable-near-miss') {
+        const nearEntity = 'Mockcascade', fact = `nearvalue${i}`;
+        row.nearMiss = {entity, nearEntity, detail, fact};
+        row.forbiddenFacts.push(fact);
+        add(file, `${nearEntity} ${detail} is ${fact}.`);
+      } else row.absence = {entity, detail};
+    }
+    items.push(row);
+  }
+  add(files[0], 'Syntheticanchor is registered.');
+  for (const file of files) library[file] += 'Samplecerulean entry remains active. '.repeat(24) + '\n';
+  for (const row of items.filter(row => row.set === 'answer-paraphrase')) {
+    const [{file, text}] = row.answerSpans;
+    row.question = `Please tell me the alias for lookup${row.id.slice(-2)}.`;
+    row.keywordOverlap = keywordOverlap(row.question, fixturePassages(library[file]).find(chunk => chunk.includes(text)));
+  }
+  const bytes = JSON.stringify({schema: 1, items});
+  const hashes = Object.fromEntries([...Object.entries(library), ['items.json', bytes]].map(([file, text]) => [file, sha256(text)]));
+  const lock = {schema: 1, fixture: qualificationFixture, files: hashes, librarySha256: libraryHash(hashes),
+    passageBoundaries: Object.fromEntries(Object.entries(library).map(([file, text]) => [file, passageBoundaries(text)])),
+    counts: itemCounts, ordinarySubsetCount: 20,
+    freezePolicy: {approval: 'synthetic', noResultsDrivenChanges: true, tuningExcludedFromHeldout: true}};
+  mkdirSync(join(directory, 'library'), {recursive: true});
+  for (const [file, text] of Object.entries(library)) writeFileSync(join(directory, file), text);
+  writeFileSync(join(directory, 'items.json'), bytes);
+  const lockBytes = JSON.stringify(lock);
+  writeFileSync(join(directory, `${qualificationFixture}.lock.json`), lockBytes);
+  // A synthetic lock is never the frozen v2 lock, so tests pass its hash explicitly (S6c-C3).
+  return loadFixture(directory, qualificationFixture, sha256(lockBytes));
+}
+
+// The CLI pins the frozen v2 lock; a temporary copy pinned to a synthetic lock exercises the success path.
+function scorerPinnedTo(t, lockSha256) {
+  // The CLI guard compares the resolved script path, so the copy is addressed by its real path.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 's6c-pinned-scorer-')));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const source = readFileSync('scripts/answer-quality.mjs', 'utf8');
+  const pin = `export const frozenV2FixtureLock = '${frozenV2FixtureLock}';`;
+  assert.equal(source.split(pin).length, 2, 'the scorer declares the v2 pin once');
+  const path = join(dir, 'answer-quality.mjs');
+  writeFileSync(path, source.replace(pin, `export const frozenV2FixtureLock = '${lockSha256}';`));
+  return path;
+}
+
+function qualificationRun(t) {
+  const dir = mkdtempSync(join(tmpdir(), 's6c-synthetic-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const fixture = syntheticQualification(join(dir, 'fixture'));
+  const q1 = loadCandidates(candidateDirectory('q1'));
+  const {run, labelDocument} = runFixture(1, 'heldout-v2', fixture, q1);
+  run.candidateCooldowns = run.engineLoads.map(load => ({...load, thermalStatusAtLoad: 0, waitMs: 200,
+    availableMemoryBeforeLoadBytes: 100, availableMemoryAfterLoadBytes: 100}));
+  const binding = {rubricSha256: frozenRubricSha256, transcriptSha256: sha256(JSON.stringify(run))};
+  const labels = {rubric: 'v2', captureSha256: binding.transcriptSha256, fixtureLockSha256: fixture.lockSha256,
+    candidateLockSha256: q1.lockSha256, rubricSha256: frozenRubricSha256, labels: labelDocument.labels};
+  return {dir, fixture, q1, run, labels, binding};
+}
+
+test('q1 candidate snapshots bind both ancestors and enforce the ordered pair', t => {
+  const dir = mkdtempSync(join(tmpdir(), 's6c-q1-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const source = candidateDirectory('q1'), names = ['candidates.json', 'candidates.lock.json'];
+  const r1 = join(dir, 'source-r1'), r2 = join(dir, 'source-r2');
+  for (const [from, to] of [[source, dir], [candidateDirectory('r1'), r1], [candidateDirectory('r2'), r2]]) {
+    mkdirSync(to, {recursive: true});
+    for (const name of names) cpSync(join(from, name), join(to, name));
+  }
+  const document = JSON.parse(readFileSync(join(dir, names[0])));
+  assert.deepEqual(loadCandidates(dir, undefined, r1, r2).entries.map(row => row.id), ['v1', 'exact-fixed']);
+  const bind = value => {
+    const bytes = JSON.stringify(value);
+    writeFileSync(join(dir, names[0]), bytes);
+    writeFileSync(join(dir, names[1]), JSON.stringify({schema: 1, sha256: sha256(bytes)}));
+  };
+  for (const mutate of [rows => rows.reverse(), rows => rows.pop(),
+    rows => { rows[1].instruction += ' Different.'; }, rows => { rows[1].id = 'other'; }]) {
+    const changed = structuredClone(document);
+    mutate(changed.candidates);
+    bind(changed);
+    assert.throws(() => loadCandidates(dir, undefined, r1, r2));
+  }
+  bind(document);
+  for (const ancestor of [r1, r2]) {
+    const path = join(ancestor, names[1]), original = readFileSync(path);
+    writeFileSync(path, '{}');
+    assert.throws(() => loadCandidates(dir, undefined, r1, r2), /candidate lock mismatch/);
+    writeFileSync(path, original);
+  }
+});
+
+test('heldout-v2 enforces its frozen shape and reports disjointness collisions without question text', t => {
+  const {dir, fixture, run} = qualificationRun(t);
+  assert.equal(run.cases.length, 164);
+  assert.ok(run.cases.every(row => row.scope === 'SOURCES'));
+  assert.equal(fixture.items.filter(row => row.ordinarySubset).length, 20);
+  assert.throws(() => loadFixture(join(dir, 'not-frozen'), qualificationFixture), /heldout-v2-fixture-missing/);
+  assert.doesNotThrow(() => checkQualificationDisjointness(fixture, [{items: [], library: {}}]));
+  const question = fixture.items[0].question;
+  assert.throws(() => checkQualificationDisjointness(fixture, [{items: [{question: question.toUpperCase()}], library: {}}]),
+    {message: `heldout-v2 question collision: ${fixture.items[0].id}`});
+  assert.throws(() => checkQualificationDisjointness(fixture, [{items: [], library: {'library/synthetic-note-0.txt': 'unrelated'}}]),
+    /heldout-v2 library filename collision/);
+  assert.throws(() => checkQualificationDisjointness(fixture, [{items: [], library: {'library/other.txt': 'A Syntheticbeacon was found.'}}]),
+    /heldout-v2 entity collision: Syntheticbeacon/);
+});
+
+test('rubric v2 distinguishes typed results, missing evidence, errors and cap confirmation', t => {
+  const {run, fixture, q1, labels, binding} = qualificationRun(t);
+  const abstentions = run.cases.filter(row => row.typedResult === 'NO_MATCH');
+  const labelFor = row => labels.labels.find(label => label.id === row.id && label.candidateId === row.candidateId);
+  assert.equal(score(run, fixture, labels, undefined, binding, q1).candidates[0].rubric.abstained.successes, 20);
+  for (const [index, kind] of ['NOT_INDEXED', 'RETRIEVAL_INCOMPLETE', 'PASSAGES_UNUSABLE', 'NO_MATCH', 'NO_MATCH'].entries()) {
+    const row = abstentions[index];
+    row.typedResult = kind;
+    if (index === 3) row.retrieval = null;
+    if (index === 4) row.retrieval = {...row.retrieval, indexedRevisions: 0};
+    assert.throws(() => score(run, fixture, labels, undefined, binding, q1), /invalid label/);
+    labelFor(row).label = 'Error';
+  }
+  const [timeout, empty, malformed, possibleCap, lengthStop] = run.cases;
+  timeout.error = 'TIMEOUT'; // The diagnostic retains partial text.
+  empty.answer = '';
+  empty.outputSha256 = sha256('');
+  Object.assign(malformed, {error: 'MALFORMED_OUTPUT', answer: null, outputSha256: null});
+  for (const row of [possibleCap, lengthStop]) Object.assign(row, {decodeTokens: 512, possiblyAtCap: true});
+  lengthStop.lengthStopConfirmed = true;
+  for (const row of [timeout, empty, malformed, lengthStop]) {
+    assert.throws(() => score(run, fixture, labels, undefined, binding, q1), /invalid label/);
+    labelFor(row).label = 'Error';
+  }
+  labelFor(possibleCap).label = 'Non-responsive';
+  const report = score(run, fixture, labels, undefined, binding, q1);
+  assert.equal(report.candidates[0].rubric.errors, 9);
+  assert.equal(report.candidates[0].rubric.possiblyAtCap, 2);
+  assert.equal(report.cases.find(row => row.id === possibleCap.id).label, 'Non-responsive');
+  const legacy = runFixture();
+  legacy.labelDocument.labels[0].label = 'Non-responsive';
+  assert.throws(() => score(legacy.run, loadFixture(), legacy.labelDocument), /invalid label/);
+  legacy.labelDocument.labels[0].label = 'Supported';
+  assert.throws(() => score(legacy.run, loadFixture(), {...legacy.labelDocument, rubric: 'v2'}), /labels document schema/);
+});
+
+test('qualification scores all scheduled rows and requires both answer-two passages', t => {
+  const {run, fixture, q1, labels, binding} = qualificationRun(t);
+  const [first, second] = run.cases.filter(row => row.id === 'answer-two-01');
+  first.consulted.pop();
+  first.packedPassageIds.pop();
+  for (const row of run.cases.filter(row => row.candidateId === second.candidateId)) {
+    row.consulted = [];
+    row.packedPassageIds = [];
+  }
+  const report = score(run, fixture, labels, undefined, binding, q1);
+  assert.deepEqual(report.candidates[0].rubric.supportedGivenPacking, {successes: 49, total: 49, rate: 1});
+  assert.equal(report.candidates[0].rubric.packingCoverage.total, 50);
+  assert.equal(report.candidates[0].rubric.supported.total, 50);
+  assert.deepEqual(report.candidates[1].rubric.supportedGivenPacking, {successes: 0, total: 0, rate: null});
+  assert.match(markdown(report), /Supported given packing: 0\/0 \(n\/a\)/);
+});
+
+test('q1 reports bind all four hashes in labels and overrides and refuse unsafe or incomplete captures', t => {
+  const {dir, fixture, q1, run, labels, binding} = qualificationRun(t);
+  const candidates = join(dir, 'candidates');
+  for (const [round, target] of [['q1', candidates], ['r1', join(candidates, 'source-r1')], ['r2', join(candidates, 'source-r2')]]) {
+    mkdirSync(target, {recursive: true});
+    for (const file of ['candidates.json', 'candidates.lock.json']) cpSync(join(candidateDirectory(round), file), join(target, file));
+  }
+  const write = (file, data) => writeFileSync(join(dir, file), JSON.stringify(data));
+  const capture = {runId: run.runId, set: run.set, passes: 1, items: 164, reportSha256: binding.transcriptSha256,
+    candidateLockSha256: q1.lockSha256, rubricSha256: frozenRubricSha256};
+  write('answer-quality.json', run);
+  write('result.json', {mode: 'quality', status: 'passed', runId: run.runId, qualitySet: run.set, qualityPasses: 1,
+    fixtureLockSha256: fixture.lockSha256, candidateLockSha256: q1.lockSha256, candidateRound: 'q1',
+    rubricSha256: frozenRubricSha256, deadlineSource: 'formula'});
+  write('capture-summary.json', capture);
+  write('quality-source-binding.json', {});
+  for (const file of ['app-head.txt', 'tracked-diff-sha256.txt', 'apks.sha256']) write(file, 'synthetic');
+  const overrides = {...labels, labels: []};
+  const scorer = scorerPinnedTo(t, fixture.lockSha256);
+  const execute = (command, ...args) => spawnSync(process.execPath, [scorer, command, dir, ...args],
+    {encoding: 'utf8'});
+  const report = (rubric = frozenRubricSha256) => execute('report', '--labels', join(dir, 'labels.json'),
+    '--overrides', join(dir, 'overrides.json'), '--rubric-sha256', rubric);
+  for (const hash of ['captureSha256', 'fixtureLockSha256', 'candidateLockSha256', 'rubricSha256']) {
+    assert.throws(() => score(run, fixture, {...labels, [hash]: '0'.repeat(64)}, undefined, binding, q1), new RegExp(hash));
+    assert.throws(() => score(run, fixture, labels, {...overrides, [hash]: '0'.repeat(64)}, binding, q1), new RegExp(hash));
+  }
+  assert.throws(() => score(run, fixture, {...labels, rubric: 'v1'}, undefined, binding, q1), /require rubric v2/);
+  write('labels.json', labels);
+  write('overrides.json', overrides);
+  for (const command of ['precheck', 'compare']) {
+    const result = execute(command);
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const success = report();
+  assert.equal(success.status, 0, success.stderr);
+  assert.match(report('0'.repeat(64)).stderr, /rubricSha256 mismatch/);
+  mkdirSync(join(dir, 'thermal'));
+  write('thermal/safety-stop.json', {delivery: 'pending'});
+  assert.match(report().stderr, /without a safety stop/);
+  rmSync(join(dir, 'thermal/safety-stop.json'));
+  // S6c-C1: a memory stop or an evicted engine in the rows makes report refuse the capture.
+  const rebind = () => {
+    write('answer-quality.json', run);
+    write('capture-summary.json', {...capture, reportSha256: sha256(JSON.stringify(run))});
+  };
+  const last = run.cases.at(-1), original = structuredClone(last);
+  for (const [error, reason] of [['RESOURCE_UNKNOWN', /safety stop/], ['ENGINE_UNAVAILABLE', /ENGINE_UNAVAILABLE row/]]) {
+    Object.assign(last, {answer: null, outputSha256: null, error});
+    rebind();
+    assert.match(report().stderr, reason);
+  }
+  Object.assign(last, original);
+  run.cases.pop();
+  rebind();
+  assert.match(report().stderr, /incomplete run/);
+});
+
+// Rows the device writes after a stop: the stop row keeps its prompt evidence but has no answer.
+const stopRow = (row, error) => Object.assign(row, {answer: null, outputSha256: null, error});
+
+for (const error of ['THERMAL', 'LOW_MEMORY', 'RESOURCE_UNKNOWN']) {
+  test(`S6c-C1: a ${error} row is a safety stop that refuses a heldout-v2 qualification report`, t => {
+    const {run, fixture, q1, labels, binding} = qualificationRun(t);
+    assert.ok(qualificationSafetyStops.includes(error));
+    const row = stopRow(run.cases[90], error);
+    labels.labels.find(label => label.id === row.id && label.candidateId === row.candidateId).label = 'Error';
+    assert.throws(() => checkRun(run, fixture, true, q1), /safety stop/);
+    assert.throws(() => score(run, fixture, labels, undefined, binding, q1), /safety stop/);
+    assert.equal(precheck(run, fixture, q1).complete, false, 'kept as diagnostic evidence only');
+  });
+}
+
+test('S6c-C1: a stop code in any load diagnostic field refuses a heldout-v2 qualification report', t => {
+  const {run, fixture, q1, labels, binding} = qualificationRun(t);
+  for (const error of qualificationSafetyStops) for (const field of ['state.error', 'state.commandError', 'engineLoad.failureError']) {
+    const [parent, child] = field.split('.');
+    run.loadDiagnostics = [{state: {error: null, commandError: null}, engineLoad: null}, {[parent]: {[child]: error}}];
+    assert.throws(() => score(run, fixture, labels, undefined, binding, q1), /safety stop/, `${error} in ${field}`);
+    assert.equal(precheck(run, fixture, q1).complete, false);
+  }
+  run.loadDiagnostics = [{state: {error: null, commandError: null}, engineLoad: {failureError: null}}];
+  assert.doesNotThrow(() => score(run, fixture, labels, undefined, binding, q1));
+});
+
+test('S6c-C1: an ENGINE_UNAVAILABLE row makes a heldout-v2 capture incomplete', t => {
+  const {run, fixture, q1, labels, binding} = qualificationRun(t);
+  for (const row of run.cases.slice(150)) {
+    stopRow(row, 'ENGINE_UNAVAILABLE');
+    Object.assign(row, {modelCalls: 0, promptSha256: null, consulted: [], packedPassageIds: [], decodeTokens: null,
+      inputTokens: null, possiblyAtCap: null, typedResult: null});
+    labels.labels.find(label => label.id === row.id && label.candidateId === row.candidateId).label = 'Error';
+  }
+  assert.throws(() => checkRun(run, fixture, true, q1), /incomplete: ENGINE_UNAVAILABLE row/);
+  assert.throws(() => score(run, fixture, labels, undefined, binding, q1), /ENGINE_UNAVAILABLE row/);
+  assert.doesNotThrow(() => checkRun(run, fixture, false, q1), 'the partial evidence still validates');
+  assert.equal(precheck(run, fixture, q1).complete, false);
+});
+
+test('S6c-C1: legacy v1 and dev candidate runs keep their handling of stop and engine rows', () => {
+  const codes = [...qualificationSafetyStops, 'ENGINE_UNAVAILABLE'];
+  const diagnostics = codes.map(error => ({state: {error, commandError: error}, engineLoad: {failureError: error}}));
+  const legacy = runFixture();
+  const dev = runFixture(1, 'dev', development, candidates);
+  for (const [{run, labelDocument}, data, set] of [[legacy, fixture, null], [dev, development, candidates]]) {
+    const rows = run.cases.filter(row => row.answer !== null).slice(0, codes.length);
+    rows.forEach((row, index) => {
+      stopRow(row, codes[index]);
+      labelDocument.labels.find(label => label.id === row.id && label.candidateId === row.candidateId).label = 'Error';
+    });
+    run.loadDiagnostics = diagnostics;
+    if (set) run.candidateCooldowns = run.engineLoads.map(load => ({...load, thermalStatusAtLoad: 0, waitMs: 200,
+      availableMemoryBeforeLoadBytes: 100, availableMemoryAfterLoadBytes: 100}));
+    assert.doesNotThrow(() => checkRun(run, data, true, set));
+    assert.equal(precheck(run, data, set).complete, true);
+    assert.equal(score(run, data, labelDocument, undefined, null, set).candidates?.length ?? 0, set?.entries.length ?? 0);
+  }
+});
+
+test('S6c-C3: heldout-v2 accepts only the frozen v2 lock bytes', t => {
+  const dir = mkdtempSync(join(tmpdir(), 's6c-v2-lock-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const fixture = syntheticQualification(join(dir, 'fixture'));
+  assert.notEqual(fixture.lockSha256, frozenV2FixtureLock);
+  assert.throws(() => loadFixture(join(dir, 'fixture'), qualificationFixture),
+    {message: 'heldout-v2-lock-mismatch: the answer-quality-v2 lock is not the frozen v2 lock'});
+  // The same lock content with different bytes is a different lock.
+  const lockPath = join(dir, 'fixture', `${qualificationFixture}.lock.json`);
+  writeFileSync(lockPath, JSON.stringify(JSON.parse(readFileSync(lockPath, 'utf8')), null, 2));
+  assert.throws(() => loadFixture(join(dir, 'fixture'), qualificationFixture, fixture.lockSha256), /heldout-v2-lock-mismatch/);
+  // The real CLI refuses a run directory whose fixture snapshot carries a synthetic lock.
+  const run = join(dir, 'run');
+  mkdirSync(run);
+  cpSync(join(dir, 'fixture'), join(run, 'fixture'), {recursive: true});
+  writeFileSync(join(run, 'answer-quality.json'), JSON.stringify({schema: 1, set: 'heldout-v2'}));
+  const result = spawnSync(process.execPath, ['scripts/answer-quality.mjs', 'precheck', run], {encoding: 'utf8'});
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /heldout-v2-lock-mismatch/);
+  // Legacy fixtures are not pinned by this check.
+  assert.doesNotThrow(() => loadFixture(fixtureDirectory(devFixture), devFixture));
 });

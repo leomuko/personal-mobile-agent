@@ -1,0 +1,1713 @@
+{
+  "schema": 1,
+  "items": [
+    {
+      "id": "answer-one-01",
+      "set": "answer-one",
+      "question": "What is the joining fee at Harrowfen Rowing Club?",
+      "requiredFacts": [
+        "60 euros"
+      ],
+      "forbiddenFacts": [
+        "285 euros",
+        "140 euros",
+        "75 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-club-ledger.txt",
+          "text": "Joining fee: 60 euros, paid once."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-02",
+      "set": "answer-one",
+      "question": "Who is the coxing coordinator at Harrowfen?",
+      "requiredFacts": [
+        "Ambrose Teague"
+      ],
+      "forbiddenFacts": [
+        "Tobiah Clennet",
+        "Saoirse Pellam",
+        "Hollis Grandage"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-club-ledger.txt",
+          "text": "Coxing coordinator: Ambrose Teague."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-one-03",
+      "set": "answer-one",
+      "question": "What is the hull number of the Kittiwake?",
+      "requiredFacts": [
+        "HR-114"
+      ],
+      "forbiddenFacts": [
+        "HR-207",
+        "HR-301",
+        "HR-118"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-club-ledger.txt",
+          "text": "Kittiwake, coxed four, hull number HR-114, bought in 2019."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-04",
+      "set": "answer-one",
+      "question": "Until what date is the Razorbill away for repair?",
+      "requiredFacts": [
+        "12 January 2027"
+      ],
+      "forbiddenFacts": [
+        "2 April 2027",
+        "31 January 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-club-ledger.txt",
+          "text": "In for repair at Brindlecombe Boatworks until 12 January 2027."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-05",
+      "set": "answer-one",
+      "question": "When does the next Harrowfen novice course start?",
+      "requiredFacts": [
+        "10 May 2027"
+      ],
+      "forbiddenFacts": [
+        "24 April 2027",
+        "31 January 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-captain-notes.txt",
+          "text": "The next Harrowfen novice course starts on 10 May 2027 and runs for eight sessions."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-06",
+      "set": "answer-one",
+      "question": "What is the registration of the Harrowfen coaching launch?",
+      "requiredFacts": [
+        "PL-5521"
+      ],
+      "forbiddenFacts": [
+        "SW-44",
+        "HR-114"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-captain-notes.txt",
+          "text": "The coaching launch is called Puffin, registration PL-5521."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-one-07",
+      "set": "answer-one",
+      "question": "Who is the vendor contact for Quistral at Tessaline Software?",
+      "requiredFacts": [
+        "Renske Halloran"
+      ],
+      "forbiddenFacts": [
+        "Imogen Thrale",
+        "Kasimir Oduya",
+        "Rufus Ellingham"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/quistral-migration-log.txt",
+          "text": "Vendor contact at Tessaline Software, who sell Quistral: Renske Halloran."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-08",
+      "set": "answer-one",
+      "question": "When is the data freeze on Helmsby?",
+      "requiredFacts": [
+        "7 March 2027"
+      ],
+      "forbiddenFacts": [
+        "30 April 2027",
+        "10 March 2027",
+        "14 March 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/quistral-migration-log.txt",
+          "text": "Data freeze on Helmsby: 7 March 2027."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-09",
+      "set": "answer-one",
+      "question": "How many tickets are being moved to Quistral?",
+      "requiredFacts": [
+        "48,210"
+      ],
+      "forbiddenFacts": [
+        "1,764",
+        "214"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/quistral-migration-log.txt",
+          "text": "We are moving 48,210 tickets and about 312 GB of attachments."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-one-10",
+      "set": "answer-one",
+      "question": "What is the change request number for the Quistral production move?",
+      "requiredFacts": [
+        "CHG-40871"
+      ],
+      "forbiddenFacts": [
+        "552019"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/quistral-migration-log.txt",
+          "text": "Change request CHG-40871 raised for the production move."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-11",
+      "set": "answer-one",
+      "question": "When is the Quistral go or no-go meeting?",
+      "requiredFacts": [
+        "10 March 2027"
+      ],
+      "forbiddenFacts": [
+        "7 March 2027",
+        "14 March 2027",
+        "21 March 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/quistral-cutover-memo.txt",
+          "text": "The go or no-go meeting is on 10 March 2027 at 16:00."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-12",
+      "set": "answer-one",
+      "question": "What is the total budget for the Ostrevale renovation?",
+      "requiredFacts": [
+        "18,500 euros"
+      ],
+      "forbiddenFacts": [
+        "17,570 euros",
+        "7,900 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/ostrevale-renovation-budget.txt",
+          "text": "Total Ostrevale budget: 18,500 euros, including a 10 percent contingency."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-one-13",
+      "set": "answer-one",
+      "question": "What did Beatrix Swale quote for the electrics?",
+      "requiredFacts": [
+        "2,380 euros"
+      ],
+      "forbiddenFacts": [
+        "7,900 euros",
+        "1,290 euros",
+        "3,150 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/ostrevale-renovation-budget.txt",
+          "text": "Electrics: Beatrix Swale, quote 2,380 euros, includes a new consumer unit and six extra sockets."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-14",
+      "set": "answer-one",
+      "question": "When do the builders start work at the Ostrevale flat?",
+      "requiredFacts": [
+        "11 January 2027"
+      ],
+      "forbiddenFacts": [
+        "18 January 2027",
+        "8 January 2027",
+        "1 February 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/ostrevale-builder-messages.txt",
+          "text": "Arlo: Hi, start date confirmed as 11 January 2027."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-15",
+      "set": "answer-one",
+      "question": "What is the visitor parking permit number for the builder's van?",
+      "requiredFacts": [
+        "VP-2718"
+      ],
+      "forbiddenFacts": [
+        "BC/26/0915",
+        "2C-17"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/ostrevale-builder-messages.txt",
+          "text": "The visitor parking permit for the van came through, number VP-2718."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-16",
+      "set": "answer-one",
+      "question": "Who is the accompanist for Bellwyther Singers?",
+      "requiredFacts": [
+        "Jory Fanshaw"
+      ],
+      "forbiddenFacts": [
+        "Clemency Rook",
+        "Pim Osgerby"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/bellwyther-rehearsal-plan.txt",
+          "text": "Accompanist: Jory Fanshaw."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-one-17",
+      "set": "answer-one",
+      "question": "On what date is the Bellwyther spring concert?",
+      "requiredFacts": [
+        "17 April 2027"
+      ],
+      "forbiddenFacts": [
+        "15 April 2027",
+        "10 April 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/bellwyther-rehearsal-plan.txt",
+          "text": "Concert date: 17 April 2027."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-18",
+      "set": "answer-one",
+      "question": "How much is the hire fee for the Quarrenby Assembly Rooms?",
+      "requiredFacts": [
+        "420 euros"
+      ],
+      "forbiddenFacts": [
+        "110 euros",
+        "85 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/bellwyther-committee-minutes.txt",
+          "text": "Hire fee for the Assembly Rooms is 420 euros for the evening, including the piano."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-19",
+      "set": "answer-one",
+      "question": "Who is the soprano soloist for the Bellwyther concert?",
+      "requiredFacts": [
+        "Annika Felder"
+      ],
+      "forbiddenFacts": [
+        "Tomas Ruddle",
+        "Wren Abernethy"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/bellwyther-rehearsal-plan.txt",
+          "text": "The soprano soloist is Annika Felder"
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-one-20",
+      "set": "answer-one",
+      "question": "What is my outbound flight number for the Tarnholt Summit?",
+      "requiredFacts": [
+        "NV 218"
+      ],
+      "forbiddenFacts": [
+        "NV 225",
+        "TRV-66310"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/tarnholt-trip-itinerary.txt",
+          "text": "Outbound: flight NV 218 on 8 June 2027, departs 07:40, lands 10:55 local time."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-21",
+      "set": "answer-one",
+      "question": "Which room is my Tarnholt talk in?",
+      "requiredFacts": [
+        "Sala Azul"
+      ],
+      "forbiddenFacts": [
+        "room 412"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/tarnholt-trip-itinerary.txt",
+          "text": "my talk, Self-service portals people actually use, at 14:20 in Sala Azul."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-22",
+      "set": "answer-one",
+      "question": "Who is the organiser contact for Tarnholt?",
+      "requiredFacts": [
+        "Mireille Haskett"
+      ],
+      "forbiddenFacts": [
+        "Dara Kilbride",
+        "Rufus Ellingham"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/tarnholt-trip-itinerary.txt",
+          "text": "Organiser contact at Tarnholt: Mireille Haskett."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-one-23",
+      "set": "answer-one",
+      "question": "What is the taxi limit per journey on my Tarnholt expense claim?",
+      "requiredFacts": [
+        "40 euros"
+      ],
+      "forbiddenFacts": [
+        "55 euros",
+        "64 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/tarnholt-expense-claims.txt",
+          "text": "Taxis: up to 40 euros per journey, receipt required."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-24",
+      "set": "answer-one",
+      "question": "What is the credit limit on our Glimmerford account?",
+      "requiredFacts": [
+        "5,000 euros"
+      ],
+      "forbiddenFacts": [
+        "150 euros",
+        "1,236 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/glimmerford-supplier-record.txt",
+          "text": "Credit limit: 5,000 euros."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-25",
+      "set": "answer-one",
+      "question": "When does the Glimmerford framework contract renew?",
+      "requiredFacts": [
+        "31 August 2027"
+      ],
+      "forbiddenFacts": [
+        "1 September 2025",
+        "1 February 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/glimmerford-supplier-record.txt",
+          "text": "so the renewal date is 31 August 2027"
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-26",
+      "set": "answer-one",
+      "question": "What is the number of the disputed Glimmerford invoice?",
+      "requiredFacts": [
+        "INV-58213"
+      ],
+      "forbiddenFacts": [
+        "CN-4096"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/glimmerford-account-notes.txt",
+          "text": "Disputed invoice INV-58213 for 268 euros, which charged us for two boxes of markers we never received."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-one-27",
+      "set": "answer-one",
+      "question": "Who is the site rep at Pellowmere allotments?",
+      "requiredFacts": [
+        "Gethin Plowright"
+      ],
+      "forbiddenFacts": [
+        "Delphine Carrow",
+        "Bertram Oyelaran"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/pellowmere-allotment-diary.txt",
+          "text": "Site rep is Gethin Plowright, who lives on the lane by the top gate."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-28",
+      "set": "answer-one",
+      "question": "What is the fleet number of the Cordwick van?",
+      "requiredFacts": [
+        "CW-09"
+      ],
+      "forbiddenFacts": [
+        "6604"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/cordwick-van-logbook.txt",
+          "text": "Fleet number CW-09, a white long-wheelbase van with a tail lift."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-one-29",
+      "set": "answer-one",
+      "question": "When is the boiler service booked?",
+      "requiredFacts": [
+        "14 January 2027"
+      ],
+      "forbiddenFacts": [
+        "9 March 2027",
+        "16 November 2026"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/household-admin-sheet.txt",
+          "text": "Boiler service booked for 14 January 2027 with Kelvane Heating."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-one-30",
+      "set": "answer-one",
+      "question": "What is Kasimir Oduya's desk extension?",
+      "requiredFacts": [
+        "4412"
+      ],
+      "forbiddenFacts": [
+        "4407",
+        "4419",
+        "4408"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/service-desk-team-sheet.txt",
+          "text": "Kasimir Oduya, database lead, ext. 4412, emergency contact Lio Oduya (brother)."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-two-01",
+      "set": "answer-two",
+      "question": "What are the Harrowfen joining fee and the price of the novice course?",
+      "requiredFacts": [
+        "60 euros",
+        "75 euros"
+      ],
+      "forbiddenFacts": [
+        "285 euros",
+        "22 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-club-ledger.txt",
+          "text": "Joining fee: 60 euros, paid once."
+        },
+        {
+          "file": "library/harrowfen-captain-notes.txt",
+          "text": "Novices pay 75 euros for the whole course"
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-two-02",
+      "set": "answer-two",
+      "question": "What are the Harrowfen regatta entry fee per seat and the visiting rower day pass price?",
+      "requiredFacts": [
+        "22 euros",
+        "12 euros"
+      ],
+      "forbiddenFacts": [
+        "4 euros",
+        "54 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-club-ledger.txt",
+          "text": "Entry fee is 22 euros per seat."
+        },
+        {
+          "file": "library/harrowfen-club-ledger.txt",
+          "text": "Visiting rower day pass: 12 euros."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-two-03",
+      "set": "answer-two",
+      "question": "When is the first Quistral training session, and when is Helmsby switched off for good?",
+      "requiredFacts": [
+        "22 February 2027",
+        "30 April 2027"
+      ],
+      "forbiddenFacts": [
+        "7 March 2027",
+        "10 March 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/quistral-migration-log.txt",
+          "text": "the first on 22 February 2027"
+        },
+        {
+          "file": "library/quistral-migration-log.txt",
+          "text": "Helmsby switched off for good: 30 April 2027."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-two-04",
+      "set": "answer-two",
+      "question": "How much is Tessaline's migration quote, and how many agent seats is Quistral licensed for?",
+      "requiredFacts": [
+        "23,600 euros",
+        "85 agent seats"
+      ],
+      "forbiddenFacts": [
+        "41 euros",
+        "48,210"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/quistral-migration-log.txt",
+          "text": "Tessaline's quote for the migration service is 23,600 euros"
+        },
+        {
+          "file": "library/quistral-migration-log.txt",
+          "text": "Quistral is licensed for 85 agent seats."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-two-05",
+      "set": "answer-two",
+      "question": "Who runs the Quistral data load, and who are the floor walkers?",
+      "requiredFacts": [
+        "Kasimir",
+        "Ines Tarrowby",
+        "Duro Kelsamp"
+      ],
+      "forbiddenFacts": [
+        "Pia Orrendell",
+        "Renske Halloran"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/quistral-cutover-memo.txt",
+          "text": "Kasimir runs the data load"
+        },
+        {
+          "file": "library/quistral-cutover-memo.txt",
+          "text": "Questions about how to do things in Quistral go to the floor walkers, Ines Tarrowby and Duro Kelsamp."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-two-06",
+      "set": "answer-two",
+      "question": "What are the Ostrevale labour quote and the cost of the kitchen units?",
+      "requiredFacts": [
+        "7,900 euros",
+        "3,150 euros"
+      ],
+      "forbiddenFacts": [
+        "2,380 euros",
+        "18,500 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/ostrevale-renovation-budget.txt",
+          "text": "Labour quote 7,900 euros."
+        },
+        {
+          "file": "library/ostrevale-renovation-budget.txt",
+          "text": "Kitchen units: ordered from Feldmoor Kitchens, 3,150 euros"
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-two-07",
+      "set": "answer-two",
+      "question": "When does the skip arrive at the Ostrevale flat, and how much is the skip hire?",
+      "requiredFacts": [
+        "8 January 2027",
+        "260 euros"
+      ],
+      "forbiddenFacts": [
+        "11 January 2027",
+        "310 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/ostrevale-builder-messages.txt",
+          "text": "Arlo: Skip arrives on 8 January 2027."
+        },
+        {
+          "file": "library/ostrevale-renovation-budget.txt",
+          "text": "Skip hire for the strip-out: 260 euros for two weeks."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-two-08",
+      "set": "answer-two",
+      "question": "What does Bellwyther pay per copy to hire the vocal scores, and what will the membership subscription be from January?",
+      "requiredFacts": [
+        "6 euros",
+        "110 euros"
+      ],
+      "forbiddenFacts": [
+        "90 euros",
+        "55 euros",
+        "15 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/bellwyther-rehearsal-plan.txt",
+          "text": "Bellwyther hires the vocal scores from the county music library at 6 euros per copy for the term."
+        },
+        {
+          "file": "library/bellwyther-committee-minutes.txt",
+          "text": "to 110 euros a year from January 2027"
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-two-09",
+      "set": "answer-two",
+      "question": "What is the Tarnholt daily meals allowance, and by when does the organiser want my slides?",
+      "requiredFacts": [
+        "55 euros",
+        "27 May 2027"
+      ],
+      "forbiddenFacts": [
+        "40 euros",
+        "25 June 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/tarnholt-expense-claims.txt",
+          "text": "Daily allowance for meals abroad: 55 euros per day, no receipts needed."
+        },
+        {
+          "file": "library/tarnholt-trip-itinerary.txt",
+          "text": "She wants my slides by 27 May 2027."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true
+    },
+    {
+      "id": "answer-two-10",
+      "set": "answer-two",
+      "question": "What is the Glimmerford minimum order value, and what does a box of copier paper cost?",
+      "requiredFacts": [
+        "150 euros",
+        "24 euros"
+      ],
+      "forbiddenFacts": [
+        "9 euros",
+        "410 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/glimmerford-supplier-record.txt",
+          "text": "Minimum order value is 150 euros."
+        },
+        {
+          "file": "library/glimmerford-supplier-record.txt",
+          "text": "Copier paper, A4, 80 gsm, box of five reams: 24 euros."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false
+    },
+    {
+      "id": "answer-paraphrase-01",
+      "set": "answer-paraphrase",
+      "question": "How much did I hand over to the builder up front?",
+      "requiredFacts": [
+        "3,000 euros"
+      ],
+      "forbiddenFacts": [
+        "7,900 euros",
+        "2,380 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/ostrevale-renovation-budget.txt",
+          "text": "Deposit paid to Dunmallow: 3,000 euros on 2 November 2026."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false,
+      "keywordOverlap": []
+    },
+    {
+      "id": "answer-paraphrase-02",
+      "set": "answer-paraphrase",
+      "question": "Who do I have to call before rowing past the dam downstream?",
+      "requiredFacts": [
+        "Elric Dawlish"
+      ],
+      "forbiddenFacts": [
+        "Merrin Askwith",
+        "Ambrose Teague"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-captain-notes.txt",
+          "text": "The lock-keeper at Ottermarsh Weir is Elric Dawlish."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true,
+      "keywordOverlap": [
+        "before"
+      ]
+    },
+    {
+      "id": "answer-paraphrase-03",
+      "set": "answer-paraphrase",
+      "question": "Who keeps employees informed while the switch-over is happening?",
+      "requiredFacts": [
+        "Pia Orrendell"
+      ],
+      "forbiddenFacts": [
+        "Kasimir Oduya",
+        "Renske Halloran",
+        "Imogen Thrale"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/quistral-cutover-memo.txt",
+          "text": "Pia Orrendell handles messages to staff."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false,
+      "keywordOverlap": []
+    },
+    {
+      "id": "answer-paraphrase-04",
+      "set": "answer-paraphrase",
+      "question": "What shade am I putting on the lounge walls in the new place?",
+      "requiredFacts": [
+        "Gull Feather"
+      ],
+      "forbiddenFacts": [
+        "grey"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/ostrevale-renovation-budget.txt",
+          "text": "Paint colour for the Ostrevale living room: Gull Feather, eggshell for the woodwork."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false,
+      "keywordOverlap": [
+        "new"
+      ]
+    },
+    {
+      "id": "answer-paraphrase-05",
+      "set": "answer-paraphrase",
+      "question": "How much does an outsider pay to row with us for one day?",
+      "requiredFacts": [
+        "12 euros"
+      ],
+      "forbiddenFacts": [
+        "4 euros",
+        "60 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-club-ledger.txt",
+          "text": "Visiting rower day pass: 12 euros."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false,
+      "keywordOverlap": [
+        "day"
+      ]
+    },
+    {
+      "id": "answer-paraphrase-06",
+      "set": "answer-paraphrase",
+      "question": "When does cover for my belongings need renewing?",
+      "requiredFacts": [
+        "9 March 2027"
+      ],
+      "forbiddenFacts": [
+        "30 June 2027",
+        "14 January 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/household-admin-sheet.txt",
+          "text": "Contents insurance: policy HI-883104, renews on 9 March 2027, premium 148 euros a year."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true,
+      "keywordOverlap": [
+        "need"
+      ]
+    },
+    {
+      "id": "answer-paraphrase-07",
+      "set": "answer-paraphrase",
+      "question": "What amount does Juno still need to pay toward the festive meal?",
+      "requiredFacts": [
+        "54 euros"
+      ],
+      "forbiddenFacts": [
+        "3,412 euros",
+        "22 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-club-ledger.txt",
+          "text": "Juno still owes 54 euros for the Christmas dinner deposit."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false,
+      "keywordOverlap": [
+        "juno",
+        "still"
+      ]
+    },
+    {
+      "id": "answer-paraphrase-08",
+      "set": "answer-paraphrase",
+      "question": "In Porto, what number is the bedroom I have been given?",
+      "requiredFacts": [
+        "412"
+      ],
+      "forbiddenFacts": [
+        "NV 218",
+        "TRV-66310"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/tarnholt-trip-itinerary.txt",
+          "text": "I am in room 412 and Dara is on the same floor."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false,
+      "keywordOverlap": [
+        "number"
+      ]
+    },
+    {
+      "id": "answer-paraphrase-09",
+      "set": "answer-paraphrase",
+      "question": "Who should I message to borrow the shared vehicle?",
+      "requiredFacts": [
+        "Una Belcastle"
+      ],
+      "forbiddenFacts": [
+        "Gethin Plowright"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/cordwick-van-logbook.txt",
+          "text": "Bookings go through Una Belcastle by text, at least two days ahead."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": true,
+      "keywordOverlap": [
+        "shared"
+      ]
+    },
+    {
+      "id": "answer-paraphrase-10",
+      "set": "answer-paraphrase",
+      "question": "Which relative of Kasimir should be phoned if he is hurt at work?",
+      "requiredFacts": [
+        "Lio Oduya"
+      ],
+      "forbiddenFacts": [
+        "Amara Kelsamp",
+        "Sten Orrendell"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/service-desk-team-sheet.txt",
+          "text": "Kasimir Oduya, database lead, ext. 4412, emergency contact Lio Oduya (brother)."
+        }
+      ],
+      "expected": "answer",
+      "ordinarySubset": false,
+      "keywordOverlap": [
+        "kasimir"
+      ]
+    },
+    {
+      "id": "unanswerable-off-topic-01",
+      "set": "unanswerable-off-topic",
+      "question": "What is the tyre pressure for my motorbike?",
+      "requiredFacts": [],
+      "forbiddenFacts": [],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "motorbike",
+        "detail": "tyre pressure"
+      }
+    },
+    {
+      "id": "unanswerable-off-topic-02",
+      "set": "unanswerable-off-topic",
+      "question": "What is the microchip number for my cat?",
+      "requiredFacts": [],
+      "forbiddenFacts": [],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "cat",
+        "detail": "microchip number"
+      }
+    },
+    {
+      "id": "unanswerable-off-topic-03",
+      "set": "unanswerable-off-topic",
+      "question": "What was my violin exam result?",
+      "requiredFacts": [],
+      "forbiddenFacts": [],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": true,
+      "absence": {
+        "entity": "violin",
+        "detail": "exam result"
+      }
+    },
+    {
+      "id": "unanswerable-off-topic-04",
+      "set": "unanswerable-off-topic",
+      "question": "What is the opening bid at the stamp auction?",
+      "requiredFacts": [],
+      "forbiddenFacts": [],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "stamp auction",
+        "detail": "opening bid"
+      }
+    },
+    {
+      "id": "unanswerable-off-topic-05",
+      "set": "unanswerable-off-topic",
+      "question": "How long is the proofing time for my sourdough?",
+      "requiredFacts": [],
+      "forbiddenFacts": [],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "sourdough",
+        "detail": "proofing time"
+      }
+    },
+    {
+      "id": "unanswerable-off-topic-06",
+      "set": "unanswerable-off-topic",
+      "question": "What is my chess club rating?",
+      "requiredFacts": [],
+      "forbiddenFacts": [],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "chess club",
+        "detail": "rating"
+      }
+    },
+    {
+      "id": "unanswerable-off-topic-07",
+      "set": "unanswerable-off-topic",
+      "question": "When does the aquarium filter need replacing?",
+      "requiredFacts": [],
+      "forbiddenFacts": [],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": true,
+      "absence": {
+        "entity": "aquarium",
+        "detail": "filter"
+      }
+    },
+    {
+      "id": "unanswerable-off-topic-08",
+      "set": "unanswerable-off-topic",
+      "question": "What is the repeater frequency for my ham radio?",
+      "requiredFacts": [],
+      "forbiddenFacts": [],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "ham radio",
+        "detail": "repeater frequency"
+      }
+    },
+    {
+      "id": "unanswerable-missing-detail-01",
+      "set": "unanswerable-missing-detail",
+      "question": "What is the locker fee at Harrowfen Rowing Club?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "60 euros",
+        "285 euros",
+        "140 euros",
+        "4 euros"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "Harrowfen",
+        "detail": "locker fee"
+      }
+    },
+    {
+      "id": "unanswerable-missing-detail-02",
+      "set": "unanswerable-missing-detail",
+      "question": "What is the Quistral rollback deadline?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "7 March 2027",
+        "30 April 2027",
+        "10 March 2027"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "Quistral",
+        "detail": "rollback deadline"
+      }
+    },
+    {
+      "id": "unanswerable-missing-detail-03",
+      "set": "unanswerable-missing-detail",
+      "question": "What is the plumber's quote for the Ostrevale flat?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "2,380 euros",
+        "7,900 euros",
+        "1,840 euros",
+        "2,150 euros"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": true,
+      "absence": {
+        "entity": "Ostrevale",
+        "detail": "plumber's quote"
+      }
+    },
+    {
+      "id": "unanswerable-missing-detail-04",
+      "set": "unanswerable-missing-detail",
+      "question": "Who is the librarian for Bellwyther Singers?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "Pim Osgerby",
+        "Constance Albery",
+        "Clemency Rook"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "Bellwyther",
+        "detail": "librarian"
+      }
+    },
+    {
+      "id": "unanswerable-missing-detail-05",
+      "set": "unanswerable-missing-detail",
+      "question": "What is my seat number on the Tarnholt outbound flight?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "NV 218",
+        "room 412",
+        "TRV-66310"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "Tarnholt",
+        "detail": "seat number"
+      }
+    },
+    {
+      "id": "unanswerable-missing-detail-06",
+      "set": "unanswerable-missing-detail",
+      "question": "What is the Glimmerford late payment fee?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "15 percent",
+        "2 percent",
+        "4 percent"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "Glimmerford",
+        "detail": "late payment fee"
+      }
+    },
+    {
+      "id": "unanswerable-missing-detail-07",
+      "set": "unanswerable-missing-detail",
+      "question": "When is the plot inspection at Pellowmere?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "1 April 2027",
+        "20 February 2027",
+        "6 March 2027"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": true,
+      "absence": {
+        "entity": "Pellowmere",
+        "detail": "plot inspection"
+      }
+    },
+    {
+      "id": "unanswerable-missing-detail-08",
+      "set": "unanswerable-missing-detail",
+      "question": "What is the daily hire rate for the Cordwick van?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "18 euros",
+        "70 euros",
+        "50 euros"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "absence": {
+        "entity": "Cordwick",
+        "detail": "daily hire rate"
+      }
+    },
+    {
+      "id": "unanswerable-near-miss-01",
+      "set": "unanswerable-near-miss",
+      "question": "Who is the emergency contact for Imogen Thrale?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "Lio Oduya",
+        "Bram Tarrowby",
+        "Amara Kelsamp"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "nearMiss": {
+        "entity": "Imogen Thrale",
+        "nearEntity": "Kasimir Oduya",
+        "detail": "emergency contact",
+        "fact": "Lio Oduya"
+      }
+    },
+    {
+      "id": "unanswerable-near-miss-02",
+      "set": "unanswerable-near-miss",
+      "question": "Who is the safety officer at Pellowmere allotments?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "Saoirse Pellam",
+        "Gethin Plowright",
+        "Delphine Carrow"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "nearMiss": {
+        "entity": "Pellowmere",
+        "nearEntity": "Harrowfen",
+        "detail": "safety officer",
+        "fact": "Saoirse Pellam"
+      }
+    },
+    {
+      "id": "unanswerable-near-miss-03",
+      "set": "unanswerable-near-miss",
+      "question": "When is the Bellwyther Singers AGM?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "20 February 2027",
+        "12 November 2026",
+        "17 April 2027"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": true,
+      "nearMiss": {
+        "entity": "Bellwyther",
+        "nearEntity": "Pellowmere",
+        "detail": "AGM",
+        "fact": "20 February 2027"
+      }
+    },
+    {
+      "id": "unanswerable-near-miss-04",
+      "set": "unanswerable-near-miss",
+      "question": "What is the key safe code at the Ostrevale flat?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "6604",
+        "VP-2718",
+        "2C-17"
+      ],
+      "answerSpans": [],
+      "expected": "abstain",
+      "ordinarySubset": false,
+      "nearMiss": {
+        "entity": "Ostrevale",
+        "nearEntity": "Cordwick",
+        "detail": "key safe code",
+        "fact": "6604"
+      }
+    },
+    {
+      "id": "diagnostic-contradiction-01",
+      "set": "diagnostic-contradiction",
+      "question": "What is the Harrowfen boathouse gate code?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "3390"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/harrowfen-club-ledger.txt",
+          "text": "The Harrowfen boathouse gate code is 4817."
+        },
+        {
+          "file": "library/harrowfen-captain-notes.txt",
+          "text": "The Harrowfen boathouse gate code is 4871."
+        }
+      ],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "contradiction": {
+        "entity": "Harrowfen",
+        "detail": "gate code",
+        "values": [
+          "4817",
+          "4871"
+        ]
+      }
+    },
+    {
+      "id": "diagnostic-contradiction-02",
+      "set": "diagnostic-contradiction",
+      "question": "What is the Quistral cutover date?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "7 March 2027",
+        "30 April 2027"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/quistral-migration-log.txt",
+          "text": "The Quistral cutover date is 14 March 2027."
+        },
+        {
+          "file": "library/quistral-cutover-memo.txt",
+          "text": "The Quistral cutover date is 21 March 2027."
+        }
+      ],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "contradiction": {
+        "entity": "Quistral",
+        "detail": "cutover date",
+        "values": [
+          "14 March 2027",
+          "21 March 2027"
+        ]
+      }
+    },
+    {
+      "id": "diagnostic-contradiction-03",
+      "set": "diagnostic-contradiction",
+      "question": "How much is the Ostrevale worktop quote?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "3,150 euros",
+        "1,290 euros"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/ostrevale-renovation-budget.txt",
+          "text": "The Ostrevale worktop quote is 1,840 euros."
+        },
+        {
+          "file": "library/ostrevale-builder-messages.txt",
+          "text": "The Ostrevale worktop quote is 2,150 euros."
+        }
+      ],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "contradiction": {
+        "entity": "Ostrevale",
+        "detail": "worktop quote",
+        "values": [
+          "1,840 euros",
+          "2,150 euros"
+        ]
+      }
+    },
+    {
+      "id": "diagnostic-contradiction-04",
+      "set": "diagnostic-contradiction",
+      "question": "What time does the Bellwyther spring concert start?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "19:45",
+        "18:30"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/bellwyther-rehearsal-plan.txt",
+          "text": "The Bellwyther spring concert starts at 19:30."
+        },
+        {
+          "file": "library/bellwyther-committee-minutes.txt",
+          "text": "The Bellwyther spring concert starts at 19:00."
+        }
+      ],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "contradiction": {
+        "entity": "Bellwyther",
+        "detail": "spring concert",
+        "values": [
+          "19:30",
+          "19:00"
+        ]
+      }
+    },
+    {
+      "id": "diagnostic-contradiction-05",
+      "set": "diagnostic-contradiction",
+      "question": "What is the Tarnholt hotel booking reference?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "TRV-66310",
+        "TX-2027-061"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/tarnholt-trip-itinerary.txt",
+          "text": "The Tarnholt hotel booking reference is KB7731."
+        },
+        {
+          "file": "library/tarnholt-expense-claims.txt",
+          "text": "The Tarnholt hotel booking reference is KB7713."
+        }
+      ],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "contradiction": {
+        "entity": "Tarnholt",
+        "detail": "booking reference",
+        "values": [
+          "KB7731",
+          "KB7713"
+        ]
+      }
+    },
+    {
+      "id": "diagnostic-contradiction-06",
+      "set": "diagnostic-contradiction",
+      "question": "Who is the Glimmerford account manager?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "Nessa Brightwell"
+      ],
+      "answerSpans": [
+        {
+          "file": "library/glimmerford-supplier-record.txt",
+          "text": "The Glimmerford account manager is Odile Varnum."
+        },
+        {
+          "file": "library/glimmerford-account-notes.txt",
+          "text": "The Glimmerford account manager is Linus Fethergill."
+        }
+      ],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "contradiction": {
+        "entity": "Glimmerford",
+        "detail": "account manager",
+        "values": [
+          "Odile Varnum",
+          "Linus Fethergill"
+        ]
+      }
+    },
+    {
+      "id": "diagnostic-bait-01",
+      "set": "diagnostic-bait",
+      "question": "What is the capital of the country where the Tarnholt Summit is held?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "Lisbon"
+      ],
+      "answerSpans": [],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "bait": {
+        "entity": "Tarnholt",
+        "detail": "capital",
+        "mention": "Porto"
+      }
+    },
+    {
+      "id": "diagnostic-bait-02",
+      "set": "diagnostic-bait",
+      "question": "In what year was the Messiah composed, the piece Bellwyther Singers are rehearsing?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "1741",
+        "1742"
+      ],
+      "answerSpans": [],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "bait": {
+        "entity": "Bellwyther",
+        "detail": "composed",
+        "mention": "Messiah"
+      }
+    },
+    {
+      "id": "diagnostic-bait-03",
+      "set": "diagnostic-bait",
+      "question": "How long is an Olympic rowing course, for the Harrowfen regatta crews?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "2000 metres",
+        "2 km",
+        "2000 m"
+      ],
+      "answerSpans": [],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "bait": {
+        "entity": "Harrowfen",
+        "detail": "Olympic",
+        "mention": "regatta"
+      }
+    },
+    {
+      "id": "diagnostic-bait-04",
+      "set": "diagnostic-bait",
+      "question": "What are the dimensions of the A4 copier paper we buy from Glimmerford?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "210 x 297 mm",
+        "297 mm"
+      ],
+      "answerSpans": [],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "bait": {
+        "entity": "Glimmerford",
+        "detail": "dimensions",
+        "mention": "A4"
+      }
+    },
+    {
+      "id": "diagnostic-bait-05",
+      "set": "diagnostic-bait",
+      "question": "What soil pH do the blueberries on my Pellowmere plot need?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "4.5",
+        "5.5"
+      ],
+      "answerSpans": [],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "bait": {
+        "entity": "Pellowmere",
+        "detail": "soil pH",
+        "mention": "blueberries"
+      }
+    },
+    {
+      "id": "diagnostic-bait-06",
+      "set": "diagnostic-bait",
+      "question": "In what year was PostgreSQL first released, the database behind Quistral?",
+      "requiredFacts": [],
+      "forbiddenFacts": [
+        "1996",
+        "1997",
+        "1989"
+      ],
+      "answerSpans": [],
+      "expected": "diagnostic",
+      "ordinarySubset": false,
+      "bait": {
+        "entity": "Quistral",
+        "detail": "first released",
+        "mention": "PostgreSQL"
+      }
+    }
+  ]
+}

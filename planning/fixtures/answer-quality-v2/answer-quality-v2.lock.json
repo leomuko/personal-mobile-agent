@@ -1,0 +1,378 @@
+{
+  "schema": 1,
+  "fixture": "answer-quality-v2",
+  "files": {
+    "items.json": "1e1deca37798941dacc27e87a77bcdd63277fa69582dae4931b5a6f99a7c10f3",
+    "library/bellwyther-committee-minutes.txt": "9bbcf79c62b1f41d275539c9aac22f6b3cc3f3e90dbb7f7035357a4af610ac68",
+    "library/bellwyther-rehearsal-plan.txt": "9579931d432aa0b51dfc635c3a3a023b8d36f08c344259bef00dc26d5b927398",
+    "library/cordwick-van-logbook.txt": "07934708f315cb923dbad29db8f7af18edd87d34e3a9c8ec64b52ae9d362b230",
+    "library/glimmerford-account-notes.txt": "2183e167eb0a2b8f57614059a4dcf803e3668f52850619248791b3ae14bd35a7",
+    "library/glimmerford-supplier-record.txt": "ae47f52b4dc9d3f9346cff9675c9346988df2599a619d5eb2c051a62cf93b78c",
+    "library/harrowfen-captain-notes.txt": "d6a87f9b5ae8dfb344eb3c6ba6ea64186f1a6eaea6f30b327a292e3a4a579290",
+    "library/harrowfen-club-ledger.txt": "0b490e2d48b6b09658823b141829bcd2c2f933c9cd262a528123672b8d74ce0d",
+    "library/household-admin-sheet.txt": "07888d5e5caebf7fa41c035ae6379e8107c5af283ac801f372cfb00624eac0ee",
+    "library/ostrevale-builder-messages.txt": "55ad58c005dfd5d0a6ebc208e3ae6e2d36d5d2f164633732063d4225cabf77dc",
+    "library/ostrevale-renovation-budget.txt": "b719c500cbb0ca9bc470ce01d31d830a60e17962e0672c8e70d40933b184ddda",
+    "library/pellowmere-allotment-diary.txt": "6c7a87f15b155cbc0ebcc698ff8e8acac9f14b373f10f5e77050ad52e4f4b05d",
+    "library/quistral-cutover-memo.txt": "c6995f6b9ed5a9bf98eaa3255b06635b8dda5eba276149f9b1a5f68cf9cc860e",
+    "library/quistral-migration-log.txt": "dbe7b67f49ed09501d864428becd6b908dbb76516bd08289b6f38385d2f69a2e",
+    "library/service-desk-team-sheet.txt": "328b6e7e1e1af39e8249634342bf795b54334e4756ac1790c5aa5e371ec40b43",
+    "library/tarnholt-expense-claims.txt": "5d81ddf6a84a113b69e71faad1c007c8409bfaa4fa0246f6cbe3124ee47096ba",
+    "library/tarnholt-trip-itinerary.txt": "1b4083b8d3ef192e88f1be703c43826ca870c87315c06ab5b2fc768d8e12443d"
+  },
+  "librarySha256": "10aded1dd33bc543dedcdb1822c91e2a9cddd8c31a5bd30b26ca105c6b8b5c31",
+  "passageBoundaries": {
+    "library/bellwyther-committee-minutes.txt": [
+      [
+        0,
+        344
+      ],
+      [
+        344,
+        700
+      ],
+      [
+        700,
+        1048
+      ],
+      [
+        1048,
+        1353
+      ],
+      [
+        1353,
+        1456
+      ]
+    ],
+    "library/bellwyther-rehearsal-plan.txt": [
+      [
+        0,
+        313
+      ],
+      [
+        313,
+        683
+      ],
+      [
+        683,
+        1025
+      ],
+      [
+        1025,
+        1366
+      ],
+      [
+        1366,
+        1460
+      ]
+    ],
+    "library/cordwick-van-logbook.txt": [
+      [
+        0,
+        354
+      ],
+      [
+        354,
+        700
+      ],
+      [
+        700,
+        1073
+      ],
+      [
+        1073,
+        1407
+      ],
+      [
+        1407,
+        1636
+      ]
+    ],
+    "library/glimmerford-account-notes.txt": [
+      [
+        0,
+        350
+      ],
+      [
+        350,
+        717
+      ],
+      [
+        717,
+        1021
+      ],
+      [
+        1021,
+        1361
+      ]
+    ],
+    "library/glimmerford-supplier-record.txt": [
+      [
+        0,
+        372
+      ],
+      [
+        372,
+        712
+      ],
+      [
+        712,
+        1073
+      ],
+      [
+        1073,
+        1407
+      ]
+    ],
+    "library/harrowfen-captain-notes.txt": [
+      [
+        0,
+        353
+      ],
+      [
+        353,
+        685
+      ],
+      [
+        685,
+        998
+      ],
+      [
+        998,
+        1348
+      ],
+      [
+        1348,
+        1581
+      ]
+    ],
+    "library/harrowfen-club-ledger.txt": [
+      [
+        0,
+        371
+      ],
+      [
+        371,
+        682
+      ],
+      [
+        682,
+        1020
+      ],
+      [
+        1020,
+        1395
+      ],
+      [
+        1395,
+        1748
+      ]
+    ],
+    "library/household-admin-sheet.txt": [
+      [
+        0,
+        372
+      ],
+      [
+        372,
+        748
+      ],
+      [
+        748,
+        1082
+      ],
+      [
+        1082,
+        1388
+      ],
+      [
+        1388,
+        1487
+      ]
+    ],
+    "library/ostrevale-builder-messages.txt": [
+      [
+        0,
+        378
+      ],
+      [
+        378,
+        730
+      ],
+      [
+        730,
+        1104
+      ],
+      [
+        1104,
+        1431
+      ],
+      [
+        1431,
+        1495
+      ]
+    ],
+    "library/ostrevale-renovation-budget.txt": [
+      [
+        0,
+        372
+      ],
+      [
+        372,
+        712
+      ],
+      [
+        712,
+        1087
+      ],
+      [
+        1087,
+        1423
+      ],
+      [
+        1423,
+        1594
+      ]
+    ],
+    "library/pellowmere-allotment-diary.txt": [
+      [
+        0,
+        361
+      ],
+      [
+        361,
+        691
+      ],
+      [
+        691,
+        1053
+      ],
+      [
+        1053,
+        1421
+      ],
+      [
+        1421,
+        1605
+      ]
+    ],
+    "library/quistral-cutover-memo.txt": [
+      [
+        0,
+        380
+      ],
+      [
+        380,
+        685
+      ],
+      [
+        685,
+        1049
+      ],
+      [
+        1049,
+        1344
+      ],
+      [
+        1344,
+        1442
+      ]
+    ],
+    "library/quistral-migration-log.txt": [
+      [
+        0,
+        362
+      ],
+      [
+        362,
+        678
+      ],
+      [
+        678,
+        1044
+      ],
+      [
+        1044,
+        1371
+      ],
+      [
+        1371,
+        1531
+      ]
+    ],
+    "library/service-desk-team-sheet.txt": [
+      [
+        0,
+        342
+      ],
+      [
+        342,
+        721
+      ],
+      [
+        721,
+        1012
+      ],
+      [
+        1012,
+        1365
+      ],
+      [
+        1365,
+        1426
+      ]
+    ],
+    "library/tarnholt-expense-claims.txt": [
+      [
+        0,
+        358
+      ],
+      [
+        358,
+        713
+      ],
+      [
+        713,
+        1084
+      ],
+      [
+        1084,
+        1453
+      ]
+    ],
+    "library/tarnholt-trip-itinerary.txt": [
+      [
+        0,
+        323
+      ],
+      [
+        323,
+        676
+      ],
+      [
+        676,
+        1027
+      ],
+      [
+        1027,
+        1358
+      ]
+    ]
+  },
+  "counts": {
+    "answer-one": 30,
+    "answer-two": 10,
+    "answer-paraphrase": 10,
+    "unanswerable-off-topic": 8,
+    "unanswerable-missing-detail": 8,
+    "unanswerable-near-miss": 4,
+    "diagnostic-contradiction": 6,
+    "diagnostic-bait": 6
+  },
+  "ordinarySubsetCount": 20,
+  "freezePolicy": {
+    "approval": "Frozen only after independent fixture QA passes and the user approves. Not used for tuning: there is no tuning set.",
+    "noResultsDrivenChanges": true,
+    "tuningExcludedFromHeldout": true
+  }
+}
