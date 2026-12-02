@@ -80,6 +80,53 @@ the watcher exits.
   disagreement to the user (slice plan rule).
 - Outputs under `build/codex-dev/` are local evidence (git ignores `build/`).
 
+### Standing host-only authorization (user, 2026-12-01)
+
+For the frozen S6c campaign, the planner may start these without asking at
+each step:
+- the fixture writer;
+- the Codex dev rounds (sending synthetic data to OpenAI, as authorized
+  2026-11-23);
+- fresh QA rounds, in parallel where their files are disjoint;
+- Opus takeovers.
+
+The user still decides: fixture freeze, every S24 run (unless the user
+explicitly grants conditional advance authorization), adoption and commits.
+
+### Usage-limit fallback (user rule, 2026-11-24)
+
+If Codex runs out of usage before it completes a task, a fresh Claude Opus dev
+agent completes that task. There is no waiting for the reset.
+
+1. **Detect.** Codex cannot message the planner itself, so the planner's
+   turn watcher detects the end: the turn's `task_complete` or `turn_aborted`
+   event carries `error.codex_error_info: "usage_limit_exceeded"`, or its
+   last message is a progress note rather than a handback. The planner then
+   tells the user that Codex hit its limit and that an Opus dev agent is
+   taking over. Each prompt to Codex also says: "If you are about to run out
+   of usage, stop at a safe point and write a short handover: done, in
+   progress, not started, checks run."
+2. **Freeze Codex.** No further prompts go to that Codex thread for the
+   task. One writer at a time: the Opus agent starts only after the Codex
+   turn has ended, and Codex does not resume the task after its limit resets
+   unless the planner hands it back explicitly.
+3. **Snapshot.** The planner records `git status`, the diff hash and the
+   frozen-input hashes, and saves Codex's last message to
+   `build/codex-dev/<slice>/<round>-codex-partial.md`.
+4. **Spawn.** The Agent tool, `model: "opus"`, a fresh agent, given:
+   - the same handoff and dev brief (`planning/agents/DEV_AGENT_BRIEF.md`);
+   - Codex's partial message, labelled as unverified claims;
+   - the snapshot.
+
+   It inspects the partial diff, keeps what is correct, finishes the task,
+   runs the handoff's checks and hands back in the dev brief's format. All
+   of the handoff's boundaries apply unchanged.
+5. **QA is unchanged.** A separate fresh QA agent reviews the combined work.
+   Neither the Opus dev agent nor anyone who wrote code reviews it. The
+   round counts toward the three-round limit.
+6. **Record.** The slice's results doc notes the switch: which round, why,
+   and which agent finished it.
+
 ## Guide for another agent: finding and driving a Codex thread
 
 Everything is local to this Mac. Steps 1–3 send nothing to OpenAI.
@@ -108,7 +155,10 @@ Everything is local to this Mac. Steps 1–3 send nothing to OpenAI.
    - If the app has the thread open, `exec resume` fails with "already has
      an active writer".
    - Use `codex queue --thread <id> --message "$(cat prompt.md)" --resume`.
-     Ignore the "start a local daemon" warning. Within seconds a new `user`
+     Ignore the "start a local daemon" warning. **A queued message runs only while the
+     ChatGPT app has the thread loaded.** On 2026-12-01 the S6b thread's
+     rollout had been compressed (`.jsonl.zst`), and the queued message sat
+     unprocessed until the user opened the thread in the app. Within seconds a new `user`
      row and a new `turn_id` appear at the end of the rollout.
    - Otherwise, use `codex exec resume <id> - --json -o handback.md < prompt.md`.
 5. **Wait without polling by hand.** Run a background watcher that rereads
@@ -120,9 +170,10 @@ Everything is local to this Mac. Steps 1–3 send nothing to OpenAI.
    ended with `error.codex_error_info: "usage_limit_exceeded"` and
    `last_agent_message: null`, partway through an edit. The last assistant
    message was then only an opening progress note. Treat any `error` as an
-   incomplete round. The tree may hold partial edits. Wait for the reset time
-   in the error message, then queue a short "continue from where you
-   stopped" message to the same thread.
+   incomplete round. The tree may hold partial edits. **Do not wait for the
+   reset or resume the thread.** Follow "Usage-limit fallback" above: a fresh
+   Opus dev agent takes over, and Codex stays frozen on that task unless the
+   planner explicitly hands it back.
 6. **Know the limits.** A queued turn runs in the app's sandbox
    (`workspace-write`, no network). In round 3 that sandbox blocked the
    Gradle cache lock and `/bin/ps`, so the reviewer must run those checks.

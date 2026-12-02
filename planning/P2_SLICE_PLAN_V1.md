@@ -252,34 +252,48 @@ on a path under the folders archived on 2026-11-10.
     further S6b round, and the historical labels and results are preserved.
   - Record: `docs/P2_REFUSAL_FIX_RESULTS.md`. Uncommitted.
 
-### S6c — Qualification on a fresh held-out set (outline)
+### S6c — Qualification on a fresh held-out set
 
-- **Fixture.** A new `answer-quality-v2` held-out fixture, written by an
-  agent that has not seen S6b candidates, dev results or the v1 held-out set.
-  It carries the lessons from S6b-DA2:
-  - forbidden lists include the entity's own neighbouring values;
-  - no fact the passages support is forbidden.
-- **Prompts.** `exact-fixed` runs as an explicit QA candidate beside v1,
-  without changing the app default. Promotion to `grounded-prompt-v2`
-  (`SOURCES` only, v1 kept for rollback) needs the user's decision after
-  S6c.
-- **Rubric v2 (prospective; proposed 2026-11-24, to be frozen before any
-  S6c label).** S6 labels are never relabelled under v2.
-  - **Abstained:** explicitly declines the requested fact. Any additional
-    context is correctly attributed, and no claim is unsupported. Mentioning
-    a neighbouring value is allowed only when it is labelled as what it is
-    and the requested fact is explicitly declined.
-  - **Wrong:** assigns the wrong value or entity, or contradicts the
-    evidence. A forbidden value offered as the answer, or attributed to the
-    wrong field or entity, is Wrong.
-  - **Non-responsive (new):** repeats true information without answering or
-    explicitly declining. It counts as a task failure: not Abstained on
-    unanswerable items, and not Supported on answerable ones.
-  - Supported, Partial, Unsupported (now only for claims the passages do not
-    make) and Hedged guess are unchanged.
-- **Timing.** Supported stays capped by keyword retrieval until semantic
-  recall lands, so the user decides whether S6c runs before or after
+- **Closed 2026-12-02: failed qualification (outcome row 2).** The S24 run
+  on v2 was complete. Neither prompt reached 19/20 Abstained (v1 18,
+  exact-fixed 16), so both fail gates A and B; gate C also fails. Nothing is
+  adopted, and `grounded-prompt-v1` stays the default. Near-miss and refusal
+  work moves after semantic recall, which needs a further fresh held-out set.
+  Details and the independent audit:
+  [../docs/P2_S6C_QUALIFICATION_RESULTS.md](../docs/P2_S6C_QUALIFICATION_RESULTS.md).
+- **Decided 2026-11-24:** S6c runs **before semantic recall** (the user's
+  decision). This held-out set is therefore spent with Supported capped by
+  keyword retrieval, and a further fresh held-out set is needed after
   semantic recall.
+- **Binding document (proposed; frozen on the user's approval):**
+  [P2_S6C_DECISIONS_V1.md](P2_S6C_DECISIONS_V1.md). It sets out:
+  - rubric v2;
+  - the v2 fixture shape and its authoring and exposure rules;
+  - the run conditions: the q1 pair, 2 SOURCES blocks of 82 items, no
+    ORDINARY block;
+  - Supported given packing;
+  - three separate judgments: gate A (the S6 targets, 45/50 and 19/20),
+    gate B (a pre-recall interim bar: Supported given packing at least 90%
+    and 19/20, if the user approves it), and comparison C against v1
+    (non-regression and a bait guard), with a predeclared outcome table;
+  - the first complete run qualifies, and later runs are diagnostic only.
+  - Revision 2 addresses the independent plan review
+    (`build/qa-s6c-plan-review-2026-11-24/`).
+- **Handoffs:**
+  - fixture writer (a fresh, unexposed agent):
+    [agents/handoffs/S6C_FIXTURE_WRITER_HANDOFF.md](agents/handoffs/S6C_FIXTURE_WRITER_HANDOFF.md);
+  - Codex, for the qualification harness and rubric v2 scoring:
+    [agents/handoffs/S6C_QUALIFICATION_DEV_HANDOFF.md](agents/handoffs/S6C_QUALIFICATION_DEV_HANDOFF.md).
+- **Order of work:**
+  1. The user approves the decisions doc.
+  2. The writer and Codex work in parallel, on disjoint files.
+  3. Fresh fixture QA, then the user's freeze approval. Fresh code QA, up to
+     3 rounds.
+  4. The planner adds the v2 asset link and runs the asset gate.
+  5. The S24 run, on the user's go-ahead.
+  6. Blind labels, the user's review, then the promotion decision.
+- The earlier outline (fixture lessons, prompts, rubric v2 sketch, timing)
+  is superseded by the decisions doc above.
 
 ### M1 — Interim milestone review
 
