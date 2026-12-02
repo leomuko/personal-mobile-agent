@@ -30,11 +30,18 @@ internal fun qualitySha(text: String): String = qualitySha(text.encodeToByteArra
 
 internal class AnswerQualityFixture(private val assets: AssetManager, private val set: String, expectedLockSha: String) {
     private val development = set == "dev"
-    private val name = if (development) "answer-quality-dev-v1" else "answer-quality-v1"
-    private val prefix = if (development) "$name/" else ""
+    private val name = when (set) {
+        "dev" -> "answer-quality-dev-v1"
+        "heldout-v2" -> "answer-quality-v2"
+        else -> "answer-quality-v1"
+    }
+    private val prefix = if (name == "answer-quality-v1") "" else "$name/"
     private fun read(file: String) = assets.open(prefix + file).use { it.readBytes() }
     private val lockBytes = read("$name.lock.json")
-    val lockSha = qualitySha(lockBytes).also { check(it == expectedLockSha) { "fixture lock mismatch" } }
+    val lockSha = qualitySha(lockBytes).also {
+        check(it == expectedLockSha) { "fixture lock mismatch" }
+        checkFrozenQualificationLock(set, it)
+    }
     private val lock = JSONObject(lockBytes.decodeToString(throwOnInvalidSequence = true))
     val librarySha = lock.getString("librarySha256").also { check(lock.getString("fixture") == name) }
     private val hashes = lock.getJSONObject("files")
@@ -64,12 +71,24 @@ internal class AnswerQualityFixture(private val assets: AssetManager, private va
         val document = JSONObject(verified("items.json"))
         check(lock.getInt("schema") == 1 && document.getInt("schema") == 1)
         val items = document.getJSONArray("items").let { rows -> List(rows.length()) { rows.getJSONObject(it) } }
-        check(items.size == (if (development) 40 else 92) && items.map { it.getString("id") }.toSet().size == items.size)
+        val count = when (set) {
+            "dev" -> 40
+            "heldout-v2" -> 82
+            else -> 92
+        }
+        check(items.size == count && items.map { it.getString("id") }.toSet().size == items.size)
         if (development) {
             val counts = mapOf("answer-one" to 10, "answer-two" to 4, "unanswerable-off-topic" to 2,
                 "unanswerable-missing-detail" to 10, "unanswerable-near-miss" to 8, "diagnostic-contradiction" to 3,
                 "diagnostic-bait" to 3)
             check(items.groupingBy { it.getString("set") }.eachCount() == counts && items.none { it.getBoolean("ordinarySubset") })
+        }
+        if (set == "heldout-v2") {
+            val counts = mapOf("answer-one" to 30, "answer-two" to 10, "answer-paraphrase" to 10,
+                "unanswerable-off-topic" to 8, "unanswerable-missing-detail" to 8, "unanswerable-near-miss" to 4,
+                "diagnostic-contradiction" to 6, "diagnostic-bait" to 6)
+            check(items.groupingBy { it.getString("set") }.eachCount() == counts &&
+                items.count { it.getBoolean("ordinarySubset") } == 20)
         }
         val chosen = items.filter { (it.getString("set") == "tuning") == (set == "tuning") }
         val ordinary = if (set == "heldout") chosen.filter { it.getBoolean("ordinarySubset") } else emptyList()
@@ -77,12 +96,22 @@ internal class AnswerQualityFixture(private val assets: AssetManager, private va
             "dev" -> chosen.size == 40
             "tuning" -> chosen.size == 10
             "heldout" -> chosen.size == 82 && ordinary.size == 20
+            "heldout-v2" -> chosen.size == 82
             else -> false
         })
         fun map(rows: List<JSONObject>, scope: RequestScope) = rows.map {
             Item(it.getString("id"), it.getString("question"), scope)
         }
         return map(chosen, RequestScope.SOURCES) + map(ordinary, RequestScope.ORDINARY)
+    }
+
+    companion object {
+        /** S6c-C3: the frozen answer-quality-v2 lock, pinned by its bytes like the r1 and r2 candidate locks. */
+        internal const val FROZEN_V2_LOCK = "c8ec1582bd8ec14fe9f5f2e5c734ae65afb40568aa5ea93792396e6fce142b64"
+
+        internal fun checkFrozenQualificationLock(set: String, lockSha: String) {
+            check(set != "heldout-v2" || lockSha == FROZEN_V2_LOCK) { "heldout-v2 lock is not the frozen v2 lock" }
+        }
     }
 }
 
@@ -92,13 +121,14 @@ internal data class AnswerQualityCandidate(val id: String, val prompt: SourcesPr
     companion object {
         val V1 = AnswerQualityCandidate("v1", SourcesPromptText.V1)
         private const val FROZEN_R1_LOCK = "8b2c6f64c283051692b139b666d77d00b94277ade80ed505c9025151d5c0cf28"
+        private const val FROZEN_R2_LOCK = "a27f9457a4e53092e25285b23df47a0f6771d628f6cc4e908cfa2b3e3fb26bb3"
         private val slug = Regex("[a-z0-9]+(?:-[a-z0-9]+)*")
         private data class Entry(val candidate: AnswerQualityCandidate, val rationale: String)
 
-        fun load(assets: AssetManager, expectedLock: String): List<AnswerQualityCandidate> =
-            load(expectedLock) { file -> assets.open(file).use { it.readBytes() } }
+        fun load(assets: AssetManager, expectedLock: String, qualification: Boolean = false): List<AnswerQualityCandidate> =
+            load(expectedLock, qualification) { file -> assets.open(file).use { it.readBytes() } }
 
-        internal fun load(expectedLock: String, read: (String) -> ByteArray): List<AnswerQualityCandidate> {
+        internal fun load(expectedLock: String, qualification: Boolean = false, read: (String) -> ByteArray): List<AnswerQualityCandidate> {
             fun parse(bytes: ByteArray) = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
             fun verifiedDocument(prefix: String, expected: String): JSONObject {
                 val lockBytes = read(prefix + "candidates.lock.json")
@@ -138,11 +168,25 @@ internal data class AnswerQualityCandidate(val id: String, val prompt: SourcesPr
             }
 
             val document = verifiedDocument("", expectedLock)
-            val pair = document.opt("purpose") == "verification-pair" && document.opt("sourceRound") == "r1"
-            val selected = entries(document, pair)
-            if (pair) {
+            fun verificationPair(value: JSONObject) = value.opt("purpose") == "verification-pair" && value.opt("sourceRound") == "r1"
+            val q1 = document.opt("purpose") == "qualification" && document.opt("sourceRound") == "r2"
+            check(q1 == qualification) { "q1 is required for heldout-v2 only" }
+            val pair = verificationPair(document)
+            val selected = entries(document, pair || q1)
+            if (pair || q1) {
                 val source = entries(verifiedDocument("source-r1/", FROZEN_R1_LOCK), pair = false)
-                check(selected.all { it in source }) { "verification pair entries must match frozen r1" }
+                val verification = if (q1) {
+                    verifiedDocument("source-r2/", FROZEN_R2_LOCK).let { r2 ->
+                        check(verificationPair(r2))
+                        entries(r2, pair = true)
+                    }
+                } else selected
+                check(verification.all { it in source }) { "verification pair entries must match frozen r1" }
+                if (q1) {
+                    check(selected.map { it.candidate.id } == listOf("v1", "exact-fixed") && selected == verification) {
+                        "qualification pair must match frozen r2"
+                    }
+                }
             }
             return selected.map { it.candidate }
         }
@@ -155,7 +199,8 @@ class AnswerQualityCandidateTest {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         fun read(name: String) = assets.open(name).use { it.readBytes() }
         val packaged = JSONObject(read("candidates.json").decodeToString())
-        val source = if (packaged.opt("purpose") == "verification-pair") "source-r1/" else ""
+        val qualification = packaged.opt("purpose") == "qualification"
+        val source = if (qualification || packaged.opt("purpose") == "verification-pair") "source-r1/" else ""
         val sourceBytes = read(source + "candidates.json")
         val sourceLock = read(source + "candidates.lock.json")
         val originals = JSONObject(sourceBytes.decodeToString()).getJSONArray("candidates")
@@ -169,13 +214,13 @@ class AnswerQualityCandidateTest {
             val lock = JSONObject().put("schema", 1).put("sha256", qualitySha(bytes)).toString().encodeToByteArray()
             val files = mapOf("candidates.json" to bytes, "candidates.lock.json" to lock,
                 "source-r1/candidates.json" to frozenBytes, "source-r1/candidates.lock.json" to frozenLock)
-            return AnswerQualityCandidate.load(qualitySha(lock), files::getValue).map { it.id }
+            return AnswerQualityCandidate.load(qualitySha(lock), read = files::getValue).map { it.id }
         }
 
         assertEquals(listOf("v1", "exact-fixed"), load(pair()))
         if (source.isNotEmpty()) {
             assertEquals(listOf("v1", "exact-fixed"), AnswerQualityCandidate.load(assets,
-                qualitySha(read("candidates.lock.json"))).map { it.id })
+                qualitySha(read("candidates.lock.json")), qualification).map { it.id })
         }
         val edited = pair()
         edited.getJSONArray("candidates").getJSONObject(1).put("instruction", "Use the passages.")
@@ -188,6 +233,35 @@ class AnswerQualityCandidateTest {
         }
         assertThrows(IllegalStateException::class.java) { load(pair(), frozenBytes = byteArrayOf()) }
         assertThrows(IllegalStateException::class.java) { load(pair(), frozenLock = byteArrayOf()) }
+        if (qualification) {
+            fun loadQ1(document: JSONObject, sourceR2: ByteArray = read("source-r2/candidates.json")): List<String> {
+                val bytes = document.toString().encodeToByteArray()
+                val lock = JSONObject().put("schema", 1).put("sha256", qualitySha(bytes)).toString().encodeToByteArray()
+                return AnswerQualityCandidate.load(qualitySha(lock), qualification = true) { name ->
+                    when (name) {
+                        "candidates.json" -> bytes
+                        "candidates.lock.json" -> lock
+                        "source-r2/candidates.json" -> sourceR2
+                        else -> read(name)
+                    }
+                }.map { it.id }
+            }
+            fun q1() = pair().put("purpose", "qualification").put("sourceRound", "r2")
+            assertEquals(listOf("v1", "exact-fixed"), loadQ1(q1()))
+            val changed = q1().also { it.getJSONArray("candidates").getJSONObject(1).put("reminder", "Check again.") }
+            val reverse = q1().put("candidates", JSONArray(listOf(original("exact-fixed"), original("v1"))))
+            val extra = q1().also { it.getJSONArray("candidates").put(original("exact-match")) }
+            for (invalid in listOf(changed, reverse, extra, q1().put("sourceRound", "r1"))) {
+                assertThrows(IllegalStateException::class.java) { loadQ1(invalid) }
+            }
+            assertThrows(IllegalStateException::class.java) { loadQ1(q1(), byteArrayOf()) }
+            AnswerQualityFixture.checkFrozenQualificationLock("heldout-v2", AnswerQualityFixture.FROZEN_V2_LOCK)
+            val syntheticLock = qualitySha("{\"schema\":1,\"fixture\":\"answer-quality-v2\",\"synthetic\":true}")
+            assertThrows(IllegalStateException::class.java) {
+                AnswerQualityFixture.checkFrozenQualificationLock("heldout-v2", syntheticLock)
+            }
+            AnswerQualityFixture.checkFrozenQualificationLock("dev", syntheticLock)
+        }
     }
 }
 

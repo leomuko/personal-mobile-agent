@@ -47,8 +47,13 @@ class AnswerQualityTest {
         val runId = requireNotNull(args.getString("supervisionRunId")).also {
             require(it.matches(Regex("[A-Za-z0-9_-]{1,80}")))
         }
-        val set = requireNotNull(args.getString("answerQualitySet")).also { require(it in setOf("tuning", "heldout", "dev")) }
-        val passes = requireNotNull(args.getString("answerQualityPasses")?.toIntOrNull()).also { require(if (set == "dev") it == 1 else it in setOf(1, 3)) }
+        val set = requireNotNull(args.getString("answerQualitySet")).also {
+            require(it in setOf("tuning", "heldout", "dev", "heldout-v2"))
+        }
+        val qualification = set == "heldout-v2"
+        val passes = requireNotNull(args.getString("answerQualityPasses")?.toIntOrNull()).also {
+            require(if (set == "dev" || qualification) it == 1 else it in setOf(1, 3))
+        }
         val lockHash = requireNotNull(args.getString("answerQualityLockSha256")).also {
             require(it.matches(Regex("[a-f0-9]{64}")))
         }
@@ -57,10 +62,11 @@ class AnswerQualityTest {
         // The host binds these constants to the staged build's production source before installation.
         val assets = instrumentation.context.assets
         val candidateLock = args.getString("candidates")?.also {
-            require(set == "dev" || set == "tuning") { "candidates are refused for heldout" }
+            require(set != "heldout") { "candidates are refused for heldout" }
             require(it.matches(Regex("[a-f0-9]{64}")))
         }
-        val candidates = candidateLock?.let { AnswerQualityCandidate.load(assets, it) }
+        require(!qualification || candidateLock != null) { "heldout-v2 requires q1" }
+        val candidates = candidateLock?.let { AnswerQualityCandidate.load(assets, it, qualification) }
         val fixture = AnswerQualityFixture(assets, set, lockHash)
         val schedule = fixture.schedule()
         val blocks = candidates?.map { candidate -> Block(RequestScope.SOURCES, schedule, candidate) }

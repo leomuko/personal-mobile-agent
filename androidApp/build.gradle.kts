@@ -47,7 +47,7 @@ android {
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("planning/fixtures/android-test-assets"))
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file(
         providers.gradleProperty("answerQualityCandidateRound").orElse("r1").get().let { round ->
-            require(round == "r1" || round == "r2")
+            require(round in setOf("r1", "r2", "q1"))
             "planning/fixtures/grounded-prompt-candidates-$round/candidateAssets"
         },
     ))
