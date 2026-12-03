@@ -23,4 +23,5 @@ internal fun appModule() = module {
     single { PresenceCoordinator() }
     viewModel { ConversationViewModel(get()) }
     viewModel { dev.edgecompanion.ui.sources.viewmodel.SourcesViewModel(get<dev.edgecompanion.core.conversation.session.ConversationSession>()) }
+    viewModel { dev.edgecompanion.ui.memory.viewmodel.MemoryViewModel(get<dev.edgecompanion.core.conversation.session.ConversationSession>()) }
 }

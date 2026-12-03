@@ -61,6 +61,7 @@ open class MainActivity : ComponentActivity() {
     private val sources: dev.edgecompanion.ui.sources.viewmodel.SourcesViewModel by viewModel()
     private val sourcePicker by lazy { dev.edgecompanion.app.sources.SourceTextPicker(this, sources) }
     private val models: ModelsViewModel by viewModel()
+    private val memory: dev.edgecompanion.ui.memory.viewmodel.MemoryViewModel by viewModel()
     private val modelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (BuildConfig.DEBUG && uri != null) models.install(modelDocumentSource(applicationContext.contentResolver, uri))
     }
@@ -139,6 +140,8 @@ open class MainActivity : ComponentActivity() {
                             sourceSpanContent = { span, modifier -> SourceSpanRoute(sources, span, modifier) },
                             appearance = appearanceState, onThemeMode = { appearance.select(it) },
                             sourcesContent = { modifier -> dev.edgecompanion.ui.sources.screen.SourcesRoute(sources, sourcePicker::launch, modifier) },
+                            memoryContent = { modifier -> dev.edgecompanion.ui.memory.screen.MemoryRoute(memory, modifier) },
+                            onRememberMessage = memory::reviewMessage,
                             modelsContent = if (BuildConfig.DEBUG) ({
                                 val modelState by models.runtime.collectAsStateWithLifecycle()
                                 val assetState by models.asset.collectAsStateWithLifecycle()
@@ -149,6 +152,7 @@ open class MainActivity : ComponentActivity() {
                             }) else null)
                     }
                 }
+                dev.edgecompanion.ui.memory.screen.MemoryMessageReview(memory)
                 preview?.let { AttachmentPreview(it, mediaFiles) { preview = null } }
                 if (cameraDenied) AlertDialog(onDismissRequest = { cameraDenied = false },
                     title = { Text(stringResource(R.string.camera_required)) },

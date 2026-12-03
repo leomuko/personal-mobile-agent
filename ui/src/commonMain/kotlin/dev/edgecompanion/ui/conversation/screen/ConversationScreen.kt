@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import dev.edgecompanion.core.attachments.model.Attachment
 import dev.edgecompanion.core.conversation.model.ConversationState
 import dev.edgecompanion.core.conversation.model.ConsultedPassage
+import dev.edgecompanion.core.conversation.model.Message
 import dev.edgecompanion.core.sources.model.SourceSpan
 import dev.edgecompanion.ui.conversation.components.*
 import dev.edgecompanion.ui.conversation.presentation.ConsultedRead
@@ -19,9 +20,10 @@ import kotlinx.coroutines.flow.Flow
     onCancelAssistant: () -> Unit, onRetryAssistant: (Long) -> Unit,
     hasSources: Boolean?, onSourcesOnly: (Boolean) -> Unit,
     observeConsulted: (List<ConsultedPassage>) -> Flow<ConsultedRead>, onOpenPassage: (SourceSpan) -> Unit,
+    onRemember: ((Message) -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
-        Conversation(state, list, Modifier.weight(1f), onPreview, thumbnail, onRetryAssistant, observeConsulted, onOpenPassage)
+        Conversation(state, list, Modifier.weight(1f), onPreview, thumbnail, onRetryAssistant, observeConsulted, onOpenPassage, onRemember)
         Composer(state, onDraft, onSend, onMic, onSource, onRemove, onPreview, thumbnail, recording, onStop, onCancel,
             onCancelAssistant, hasSources, onSourcesOnly)
     }

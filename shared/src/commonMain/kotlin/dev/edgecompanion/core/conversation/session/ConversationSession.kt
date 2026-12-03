@@ -19,6 +19,13 @@ import dev.edgecompanion.core.inference.ChatRuntime
 import dev.edgecompanion.core.sources.data.SourcesRepository
 import dev.edgecompanion.core.sources.data.SourceLibrary
 import dev.edgecompanion.core.sources.model.*
+import dev.edgecompanion.core.inference.ModelException
+import dev.edgecompanion.core.memory.data.MemoryLibrary
+import dev.edgecompanion.core.memory.data.MemoryRepository
+import dev.edgecompanion.core.memory.data.MemoryRules
+import dev.edgecompanion.core.memory.model.MemoryError
+import dev.edgecompanion.core.memory.model.MemoryException
+import dev.edgecompanion.core.memory.model.MemoryLinkedChat
 
 /** Process-lifetime session; UI hosts may come and go without cancelling writes. */
 class ConversationSession(
@@ -33,12 +40,15 @@ class ConversationSession(
     /** Monotonic milliseconds for the backfill batch budget; injectable for tests. */
     private val monotonicMillis: () -> Long = PassageControl().monotonicMillis,
     sourcesPromptText: SourcesPromptText = SourcesPromptText.V1,
-) : SourceLibrary {
+    private val memoryProvider: (() -> MemoryRepository)? = null,
+) : SourceLibrary, MemoryLibrary {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher.limitedParallelism(1))
     private val mutable = MutableStateFlow(ConversationState())
     val state = mutable.asStateFlow()
     private val sourceVersion = MutableStateFlow(0L)
     override val sourceChanges = sourceVersion.asStateFlow()
+    private val memoryVersion = MutableStateFlow(0L)
+    override val memoryChanges = memoryVersion.asStateFlow()
     private var controller: ConversationController? = null
     private val available = CompletableDeferred<ConversationController?>()
     private val assistant = ConversationAssistant(scope, { available.await() }, chatRuntime, chatProfile,
@@ -49,7 +59,8 @@ class ConversationSession(
             val repository = provider()
             if (repository.passageCoverage().totalRevisions == 0L) null
             else repository.retrievePassages(query, PassageLimits.RESULT_PASSAGES, textBudget, control)
-        } })
+        } },
+        recall = memoryProvider?.let { provider -> { message -> provider().recall(message) } })
     private val imports = Semaphore(1)
     private val importJobs = mutableMapOf<String, Job>()
     private val startup = scope.launch(start = CoroutineStart.LAZY) {
@@ -85,17 +96,25 @@ class ConversationSession(
     fun submit(scope: RequestScope = RequestScope.ORDINARY) { assistant.submit(requestScope = scope) }
     fun retryAssistant(userId: Long) { assistant.submit(userId) }
     fun cancelAssistant() { assistant.cancel() }
-    private suspend fun <T> sources(block: suspend (SourcesRepository) -> T): T {
+    private suspend fun <T> sources(block: suspend (SourcesRepository) -> T): T =
+        onLane({ SourceException(SourceError.STORAGE) }) {
+            block(sourcesProvider?.invoke() ?: throw SourceException(SourceError.UNAVAILABLE))
+        }
+    private suspend fun <T> memories(block: suspend (MemoryRepository) -> T): T =
+        onLane({ MemoryException(MemoryError.STORAGE) }) {
+            block(memoryProvider?.invoke() ?: throw MemoryException(MemoryError.UNAVAILABLE))
+        }
+    /** Runs [block] on the serial storage lane once storage is ready; caller cancellation cancels and joins it. */
+    private suspend fun <T> onLane(notReady: () -> Exception, block: suspend () -> T): T {
         val caller = currentCoroutineContext()
         caller.ensureActive()
         val task = scope.async {
             caller.ensureActive()
             start()
             val target = available.await()
-            if (target?.state?.value?.ready != true) throw SourceException(SourceError.STORAGE)
+            if (target?.state?.value?.ready != true) throw notReady()
             caller.ensureActive()
-            val repository = sourcesProvider?.invoke() ?: throw SourceException(SourceError.UNAVAILABLE)
-            block(repository)
+            block()
         }
         try { return task.await() }
         finally { if (!currentCoroutineContext().isActive) withContext(NonCancellable) { task.cancelAndJoin() } }
@@ -119,6 +138,52 @@ class ConversationSession(
         assistant.mutateContext {
             repository.delete(id).also { controller?.refresh(); sourceVersion.value++ }
         }
+    }
+    override suspend fun listMemories(query: String, before: Long?) = memories { it.list(query, before) }
+    override suspend fun memoryDetail(id: Long) = memories { it.detail(id) }
+    override suspend fun remember(text: String, originMessageId: Long?) = memories {
+        it.create(text, originMessageId).also { memoryVersion.value++ }
+    }
+    /**
+     * Admission barrier shared with source deletion: active generation is revoked, then the correction and the
+     * epoch/fence commit in one transaction, then in-flight output is cancelled and discarded. A stale or invalid
+     * request is rejected first and does not interrupt chat.
+     */
+    override suspend fun correctMemory(id: Long, revision: Long, text: String) = memories { repository ->
+        val value = MemoryRules.text(text)
+        val current = repository.check(id, revision)
+        // An unchanged correction writes nothing and must not interrupt chat.
+        if (current.text == value) current else mutateMemory { repository.correct(id, revision, text) }
+    }
+    override suspend fun forgetMemory(id: Long, revision: Long) = memories { repository ->
+        repository.check(id, revision)
+        mutateMemory { repository.forget(id, revision) }
+    }
+
+    override suspend fun removeLinkedChat(link: MemoryLinkedChat, forgetMemory: Boolean) = memories { repository ->
+        var removedAttachments = emptyList<String>()
+        try {
+            mutateMemory(check = { repository.checkLinkedChat(link) }) {
+                removedAttachments = repository.removeLinkedChat(link, forgetMemory)
+            }
+        } finally {
+            // IDs become available only after commit. A cancelled caller or uncertain native cleanup still
+            // leaves them eligible for removal. Startup retention reconciles files left by a process exit.
+            if (removedAttachments.isNotEmpty()) withContext(NonCancellable + mediaDispatcher) {
+                removedAttachments.forEach { id -> runCatching { attachmentFiles?.remove(id) } }
+            }
+        }
+    }
+
+    private suspend fun <T> mutateMemory(check: () -> Unit = {}, block: () -> T): T {
+        var changed = false
+        try {
+            return assistant.mutateContext(check) { block().also { changed = true; controller?.refresh() } }
+        } catch (failure: ModelException) {
+            // Durable change, uncertain native cleanup: chat stays quarantined until restart.
+            // Nothing was written: report memory changes as unavailable rather than as a storage read failure.
+            if (changed) throw MemoryException(MemoryError.CHAT_RESTART, failure) else throw MemoryException(MemoryError.UNAVAILABLE, failure)
+        } finally { if (changed) memoryVersion.value++ }
     }
     fun clear() { scope.launch { assistant.clear {
         val ids = controller?.state?.value?.attachments?.map { it.id }.orEmpty()

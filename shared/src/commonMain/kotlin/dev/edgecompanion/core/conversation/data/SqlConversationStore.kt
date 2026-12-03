@@ -11,8 +11,35 @@ import dev.edgecompanion.core.sources.model.PassageStopReason
 import dev.edgecompanion.db.CompanionDatabase
 
 class SqlConversationStore(private val db: CompanionDatabase) : ConversationStore {
-    override fun attachments() = db.attachmentQueries.allAttachments().executeAsList().map {
-        Attachment(it.id, it.name, it.mime_type, it.size, AttachmentStatus.valueOf(it.status), it.message_id)
+    private val attachmentRow = { _: Long, id: String, name: String, mimeType: String, size: Long, status: String, messageId: Long? ->
+        Attachment(id, name, mimeType, size, AttachmentStatus.valueOf(status), messageId)
+    }
+    override fun attachments() = db.attachmentQueries.allAttachments(attachmentRow).executeAsList()
+
+    /** Caller owns the read transaction that also validates the memory's provenance. */
+    internal fun linkedChatTurn(originId: Long): LinkedChatTurn? {
+        val queries = db.conversationQueries
+        val userId = queries.linkedUserTurn(originId).executeAsOneOrNull() ?: return null
+        val messages = queries.linkedTurnMessages(userId) { id, text, created, role, turn, scope ->
+            Message(id, text, created, MessageRole.valueOf(role), turn ?: id,
+                scope?.let(RequestScope::valueOf) ?: RequestScope.ORDINARY)
+        }.executeAsList()
+        if (messages.none { it.id == originId }) return null
+        val attachments = db.attachmentQueries.turnAttachments(messages.map(Message::id), attachmentRow).executeAsList()
+        return LinkedChatTurn(userId, messages, attachments)
+    }
+
+    /** Caller validated [turn] inside its transaction. No draft row or draft attachment belongs to this turn. */
+    internal fun removeLinkedChatTurn(turn: LinkedChatTurn) {
+        val queries = db.conversationQueries
+        val ids = turn.messages.map(Message::id)
+        queries.deleteTurnConsulted(turn.userId)
+        queries.deleteTurnGroundings(turn.userId)
+        queries.deleteTurnAttempts(turn.userId)
+        queries.deleteTurnMessageScopes(ids)
+        db.attachmentQueries.deleteTurnAttachments(ids)
+        queries.deleteTurnSearch(ids)
+        queries.deleteTurnMessages(ids)
     }
     override fun epoch() = db.attachmentQueries.readEpoch().executeAsOneOrNull() ?: 0L
     override fun contextEpoch() = db.libraryQueries.readContext().executeAsOneOrNull()?.epoch ?: 0L

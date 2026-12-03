@@ -1,0 +1,24 @@
+CREATE TABLE IF NOT EXISTS memory (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  status TEXT NOT NULL CHECK(status IN ('CONFIRMED', 'FORGOTTEN')),
+  revision INTEGER NOT NULL CHECK(revision >= 1),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS memory_status ON memory(status, id);
+CREATE TABLE IF NOT EXISTS memory_revision (
+  memory_id INTEGER NOT NULL REFERENCES memory(id),
+  revision INTEGER NOT NULL CHECK(revision >= 1),
+  status TEXT NOT NULL CHECK(status IN ('CONFIRMED', 'SUPERSEDED')),
+  text TEXT CHECK((status = 'CONFIRMED' AND text IS NOT NULL) OR (status = 'SUPERSEDED' AND text IS NULL)),
+  origin TEXT NOT NULL CHECK(origin IN ('USER_ENTRY', 'USER_MESSAGE', 'ASSISTANT_MESSAGE', 'SOURCE', 'CORRECTION')),
+  origin_message_id INTEGER,
+  origin_source_id INTEGER,
+  origin_revision_id INTEGER,
+  origin_start_utf16 INTEGER,
+  origin_end_utf16 INTEGER,
+  created_at INTEGER NOT NULL,
+  superseded_at INTEGER,
+  PRIMARY KEY(memory_id, revision)
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS memory_search USING fts4(text TEXT, tokenize=unicode61);

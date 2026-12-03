@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.edgecompanion.core.conversation.model.ConversationState
 import dev.edgecompanion.core.conversation.model.ConsultedPassage
+import dev.edgecompanion.core.conversation.model.Message
 import dev.edgecompanion.core.sources.model.SourceSpan
 import dev.edgecompanion.core.appearance.AppearanceState
 import dev.edgecompanion.core.appearance.ThemeMode
@@ -67,6 +68,8 @@ import org.jetbrains.compose.resources.stringResource
     onSourcesOnly: (Boolean) -> Unit = {},
     observeConsulted: (List<ConsultedPassage>) -> Flow<ConsultedRead> = { flowOf(ConsultedRead.Unavailable) },
     sourceSpanContent: (@Composable (SourceSpan, Modifier) -> Unit)? = null,
+    memoryContent: (@Composable (Modifier) -> Unit)? = null,
+    onRememberMessage: ((Message) -> Unit)? = null,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
     AssistantNavigation(drawer, conversationRequest) { destination, openMenu, chatList, openPassage, span, backToChat ->
@@ -102,9 +105,9 @@ import org.jetbrains.compose.resources.stringResource
                 }
                 ConversationScreen(state, chatList, Modifier.weight(1f), onDraft, onSend, onMicrophone, onAttachmentSource, onRemoveAttachment,
                     onPreviewAttachment, thumbnail, recording, onStopRecording, onCancelRecording, onCancelAssistant, onRetryAssistant,
-                    hasSources, onSourcesOnly, observeConsulted, openPassage)
+                    hasSources, onSourcesOnly, observeConsulted, openPassage, onRememberMessage)
             }
-            destination == AssistantDestination.MEMORY -> MemoryScreen(Modifier.weight(1f))
+            destination == AssistantDestination.MEMORY -> memoryContent?.invoke(Modifier.weight(1f)) ?: MemoryScreen(Modifier.weight(1f))
             span != null && sourceSpanContent != null -> sourceSpanContent(span, Modifier.weight(1f))
             else -> sourcesContent?.invoke(Modifier.weight(1f)) ?: SourcesScreen(Modifier.weight(1f))
         }

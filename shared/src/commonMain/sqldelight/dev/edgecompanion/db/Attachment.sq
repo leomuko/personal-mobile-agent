@@ -16,6 +16,12 @@ CREATE TABLE draft_epoch (
 allAttachments:
 SELECT * FROM attachment ORDER BY position;
 
+turnAttachments:
+SELECT * FROM attachment WHERE message_id IN :messageIds ORDER BY position;
+
+deleteTurnAttachments:
+DELETE FROM attachment WHERE message_id IN :messageIds;
+
 insertAttachment:
 INSERT INTO attachment(id, name, mime_type, status) VALUES (?, ?, ?, 'IMPORTING');
 

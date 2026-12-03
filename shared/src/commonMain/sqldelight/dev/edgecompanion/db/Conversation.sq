@@ -59,6 +59,18 @@ CREATE TABLE IF NOT EXISTS consulted_passage (
 allMessages:
 SELECT * FROM message ORDER BY id;
 
+linkedUserTurn:
+SELECT user_message.id FROM message AS origin
+JOIN message AS user_message ON user_message.id = coalesce(origin.turn_id, origin.id)
+WHERE origin.id = :originId AND user_message.role = 'USER'
+AND ((origin.role = 'USER' AND origin.id = user_message.id) OR origin.role = 'ASSISTANT');
+
+linkedTurnMessages:
+SELECT message.id, message.text, message.created_at, message.role, message.turn_id, message_scope.scope
+FROM message LEFT JOIN message_scope ON message_scope.message_id = message.id
+WHERE message.id = :userId OR (message.role = 'ASSISTANT' AND message.turn_id = :userId)
+ORDER BY message.id;
+
 insertMessage:
 INSERT INTO message(text, created_at) VALUES (?, ?);
 
@@ -90,6 +102,9 @@ UPDATE assistant_attempt SET status = 'INTERRUPTED' WHERE status = 'PENDING';
 clearAttempts:
 DELETE FROM assistant_attempt;
 
+deleteTurnAttempts:
+DELETE FROM assistant_attempt WHERE user_id = :userId;
+
 messageScopes:
 SELECT message_id, scope FROM message_scope ORDER BY message_id;
 
@@ -98,6 +113,9 @@ INSERT OR REPLACE INTO message_scope(message_id, scope) VALUES (?, ?);
 
 clearMessageScopes:
 DELETE FROM message_scope;
+
+deleteTurnMessageScopes:
+DELETE FROM message_scope WHERE message_id IN :messageIds;
 
 insertGrounding:
 INSERT INTO attempt_grounding(attempt_id, retrieval_status, retrieval_reason, indexed_revisions, total_revisions, sources_result)
@@ -109,6 +127,9 @@ SELECT * FROM attempt_grounding;
 clearGroundings:
 DELETE FROM attempt_grounding;
 
+deleteTurnGroundings:
+DELETE FROM attempt_grounding WHERE attempt_id IN (SELECT id FROM assistant_attempt WHERE user_id = :userId);
+
 insertConsulted:
 INSERT INTO consulted_passage(attempt_id, position, source_id, revision_id, passage_id, start_utf16, end_utf16)
 VALUES (?, ?, ?, ?, ?, ?, ?);
@@ -118,6 +139,9 @@ SELECT * FROM consulted_passage ORDER BY attempt_id, position;
 
 clearConsulted:
 DELETE FROM consulted_passage;
+
+deleteTurnConsulted:
+DELETE FROM consulted_passage WHERE attempt_id IN (SELECT id FROM assistant_attempt WHERE user_id = :userId);
 
 indexMessage:
 INSERT INTO message_search(docid, text) VALUES (last_insert_rowid(), ?);
@@ -141,5 +165,11 @@ INSERT OR REPLACE INTO draft_scope(id, scope) VALUES (1, ?);
 clearMessages:
 DELETE FROM message;
 
+deleteTurnMessages:
+DELETE FROM message WHERE id IN :messageIds;
+
 clearSearch:
 DELETE FROM message_search;
+
+deleteTurnSearch:
+DELETE FROM message_search WHERE docid IN :messageIds;

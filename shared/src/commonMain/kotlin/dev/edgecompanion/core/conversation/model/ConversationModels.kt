@@ -13,6 +13,9 @@ data class Message(val id: Long, val text: String, val createdAt: Long,
     val role: MessageRole = MessageRole.USER, val turnId: Long = id,
     val scope: RequestScope = RequestScope.ORDINARY)
 
+/** Exact visible messages and sent attachments in the user turn reached from a provenance link. */
+data class LinkedChatTurn(val userId: Long, val messages: List<Message>, val attachments: List<Attachment>)
+
 /** Typed SOURCES-scope outcome when no usable passage exists. */
 enum class SourcesNoAnswer(val canRetry: Boolean) {
     NO_MATCH(false), NOT_INDEXED(true), RETRIEVAL_INCOMPLETE(true), PASSAGES_UNUSABLE(false)

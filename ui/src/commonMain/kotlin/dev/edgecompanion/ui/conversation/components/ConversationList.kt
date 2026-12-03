@@ -10,6 +10,7 @@ import dev.edgecompanion.ui.conversation.presentation.offersSourcesRetry
 import dev.edgecompanion.ui.conversation.presentation.sourceScopeLabel
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,6 +22,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.edgecompanion.core.conversation.model.*
 import dev.edgecompanion.core.inference.ModelError
@@ -36,6 +42,7 @@ import org.jetbrains.compose.resources.stringResource
     onRetryAssistant: (Long) -> Unit,
     observeConsulted: (List<ConsultedPassage>) -> Flow<ConsultedRead>,
     onOpenPassage: (SourceSpan) -> Unit,
+    onRemember: ((Message) -> Unit)? = null,
 ) {
     var lastMessageCount by rememberSaveable { mutableStateOf(0) }
     val latestAttempts = remember(state.attempts) { state.attempts.associateBy { it.userId } }
@@ -72,11 +79,8 @@ import org.jetbrains.compose.resources.stringResource
             items(state.messages, key = { it.id }) { message ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start) {
                     AttachmentStrip(state.attachments.filter { it.messageId == message.id }, onPreview = onPreview, thumbnail = thumbnail)
-                    if (message.text.isNotEmpty()) Surface(color = if (message.role == MessageRole.USER) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = if (message.role == MessageRole.USER) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(0.9f).testTag("message-${message.role.name}-${message.id}")) {
-                        Text(message.text, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
-                    }
+                    if (message.text.isNotEmpty()) MessageBubble(message,
+                        onRemember?.takeIf { state.ready && message.text.isNotBlank() })
                     Text(stringResource(Res.string.saved_locally), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     message.sourceScopeLabel?.let { label ->
@@ -123,6 +127,34 @@ import org.jetbrains.compose.resources.stringResource
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * One chat message. P2-07 (user decision 2026-12-02): "Remember this" lives in the message's long-press menu, not a
+ * per-message icon; it only opens the review dialog. TalkBack users reach it without a long-press through a custom
+ * accessibility action on the message itself, and the long-click action opens the same menu.
+ */
+@Composable private fun MessageBubble(message: Message, onRemember: ((Message) -> Unit)?) {
+    var menuOpen by remember(message.id) { mutableStateOf(false) }
+    val rememberLabel = stringResource(Res.string.memory_remember_message)
+    val actionsLabel = stringResource(Res.string.memory_message_actions)
+    val actions = if (onRemember == null) Modifier else Modifier
+        .pointerInput(message.id) { detectTapGestures(onLongPress = { menuOpen = true }) }
+        .semantics(mergeDescendants = true) {
+            onLongClick(actionsLabel) { menuOpen = true; true }
+            customActions = listOf(CustomAccessibilityAction(rememberLabel) { onRemember(message); true })
+        }
+    Box {
+        Surface(color = if (message.role == MessageRole.USER) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = if (message.role == MessageRole.USER) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(0.9f).testTag("message-${message.role.name}-${message.id}").then(actions)) {
+            Text(message.text, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
+        }
+        if (onRemember != null) DropdownMenu(menuOpen, { menuOpen = false }, Modifier.testTag("message-menu-${message.id}")) {
+            DropdownMenuItem(text = { Text(rememberLabel) }, onClick = { menuOpen = false; onRemember(message) },
+                modifier = Modifier.testTag("remember-${message.id}"))
         }
     }
 }

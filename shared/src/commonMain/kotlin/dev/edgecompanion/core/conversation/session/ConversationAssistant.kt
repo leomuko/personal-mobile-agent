@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import dev.edgecompanion.core.memory.model.MemoryRecall
 import dev.edgecompanion.core.sources.model.PassageControl
 import dev.edgecompanion.core.sources.model.PassageRetrieval
 import dev.edgecompanion.core.sources.model.PassageStopReason
@@ -17,12 +18,15 @@ import kotlin.random.Random
 /** Retrieval on the session's serial storage lane: (query, UTF-8 text budget, control) -> result. */
 /** Returns null when retrieval is skipped because the library has no source revisions (D3). */
 internal typealias PassageRetriever = suspend (String, Int, PassageControl) -> PassageRetrieval?
+/** Bounded confirmed-memory recall on the session's serial storage lane, read under one context epoch. */
+internal typealias MemoryRecaller = suspend (String) -> MemoryRecall
 
 /** One active request per durable session; native lifetime remains owned by ChatRuntime. */
 internal class ConversationAssistant(private val scope: CoroutineScope,
     private val controller: suspend () -> ConversationController?, private val runtime: ChatRuntime?,
     private val chatProfile: ChatContextProfile = ChatContextProfile.STANDARD,
     private val sourcesPromptText: SourcesPromptText = SourcesPromptText.V1,
+    private val recall: MemoryRecaller? = null,
     private val retriever: PassageRetriever? = null) {
     /** Set synchronously by [cancel], so a blocking retrieval on the lane can stop at its next checkpoint. */
     private class RetrievalStop { @Volatile var requested = false }
@@ -117,8 +121,20 @@ internal class ConversationAssistant(private val scope: CoroutineScope,
                 // The retrieval's epoch must be the one the attempt starts under; otherwise a source changed.
                 val contextEpoch = retrieval?.contextEpoch ?: snapshot.contextEpoch
                 if (contextEpoch != snapshot.contextEpoch) { stopBeforeGeneration(TurnStatus.INTERRUPTED); return@launch }
+                // Read confirmed memories under the attempt's context epoch. Explicit SOURCES remains passage-only.
+                var memories = emptyList<String>()
+                if (recall != null && turnScope == RequestScope.ORDINARY) {
+                    val recalled = try { recall.invoke(current) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { null } // Degrades to no memories; nothing is admitted.
+                    currentCoroutineContext().ensureActive()
+                    if (validId != turnId || (recalled != null && recalled.contextEpoch != snapshot.contextEpoch)) {
+                        stopBeforeGeneration(TurnStatus.INTERRUPTED); return@launch
+                    }
+                    if (recalled != null) memories = recalled.memories.map { it.text }
+                }
                 val assembly = GroundedPrompt.assemble(current, complete, turnId, chatProfile, turnScope,
-                    retrieval?.passages.orEmpty(), sourcesPromptText)
+                    retrieval?.passages.orEmpty(), sourcesPromptText, memories = memories)
                 val summary = retrieval?.let {
                     RetrievalSummary(if (it.reason == null) RetrievalStatus.COMPLETE else RetrievalStatus.INCOMPLETE,
                         it.reason, it.coverage.indexedRevisions, it.coverage.totalRevisions)
@@ -223,7 +239,8 @@ internal class ConversationAssistant(private val scope: CoroutineScope,
     }
 
     /** Fence first, then cancel. No callback can publish after the durable mutation begins. */
-    suspend fun <T> mutateContext(block: suspend () -> T): T = mutations.withLock {
+    suspend fun <T> mutateContext(check: () -> Unit = {}, block: suspend () -> T): T = mutations.withLock {
+        check()
         clearing = true
         val id = validId
         validId = null

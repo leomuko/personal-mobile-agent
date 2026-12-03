@@ -36,7 +36,7 @@ class GroundingMigrationTest {
                 "INSERT INTO draft VALUES (1, 'Synthetic draft')",
             )
             CompanionDatabase.Schema.migrate(driver, version.toLong(), CompanionDatabase.Schema.version)
-            assertEquals(8L, CompanionDatabase.Schema.version)
+            assertEquals(9L, CompanionDatabase.Schema.version)
             assertTrue(driver.tables().containsAll(listOf("message_scope", "attempt_grounding", "consulted_passage")))
             val store = SqlConversationStore(CompanionDatabase(driver))
             assertEquals(listOf(RequestScope.ORDINARY, RequestScope.ORDINARY, RequestScope.ORDINARY), store.messages().map { it.scope })

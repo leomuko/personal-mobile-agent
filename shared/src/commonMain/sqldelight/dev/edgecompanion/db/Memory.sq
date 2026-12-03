@@ -1,0 +1,117 @@
+-- P2-07 explicit memory (migration 8). A memory keeps a stable ID across corrections.
+-- Only the CONFIRMED revision holds text; superseded revisions keep opaque metadata only,
+-- and forgetting deletes every revision and the search row, leaving a text-free tombstone.
+CREATE TABLE IF NOT EXISTS memory (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  status TEXT NOT NULL CHECK(status IN ('CONFIRMED', 'FORGOTTEN')),
+  revision INTEGER NOT NULL CHECK(revision >= 1),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS memory_status ON memory(status, id);
+
+CREATE TABLE IF NOT EXISTS memory_revision (
+  memory_id INTEGER NOT NULL REFERENCES memory(id),
+  revision INTEGER NOT NULL CHECK(revision >= 1),
+  status TEXT NOT NULL CHECK(status IN ('CONFIRMED', 'SUPERSEDED')),
+  text TEXT CHECK((status = 'CONFIRMED' AND text IS NOT NULL) OR (status = 'SUPERSEDED' AND text IS NULL)),
+  origin TEXT NOT NULL CHECK(origin IN ('USER_ENTRY', 'USER_MESSAGE', 'ASSISTANT_MESSAGE', 'SOURCE', 'CORRECTION')),
+  origin_message_id INTEGER,
+  origin_source_id INTEGER,
+  origin_revision_id INTEGER,
+  origin_start_utf16 INTEGER,
+  origin_end_utf16 INTEGER,
+  created_at INTEGER NOT NULL,
+  superseded_at INTEGER,
+  PRIMARY KEY(memory_id, revision)
+);
+
+-- docid = memory.id; holds only the current CONFIRMED text. unicode61 provides Unicode case folding
+-- and its default Latin diacritic handling for Memory search and recall.
+CREATE VIRTUAL TABLE IF NOT EXISTS memory_search USING fts4(text TEXT, tokenize=unicode61);
+
+confirmedCount:
+SELECT count(*) FROM memory WHERE status = 'CONFIRMED';
+
+memoryState:
+SELECT status, revision FROM memory WHERE id = ?;
+
+messageRole:
+SELECT role FROM message WHERE id = ?;
+
+insertMemory:
+INSERT INTO memory(status, revision, created_at, updated_at) VALUES ('CONFIRMED', 1, :at, :at);
+
+lastMemoryId:
+SELECT last_insert_rowid();
+
+insertRevision:
+INSERT INTO memory_revision(memory_id, revision, status, text, origin, origin_message_id, created_at)
+VALUES (?, ?, 'CONFIRMED', ?, ?, ?, ?);
+
+indexMemory:
+INSERT INTO memory_search(docid, text) VALUES (?, ?);
+
+clearMemorySearch:
+DELETE FROM memory_search;
+
+rebuildMemorySearch:
+INSERT INTO memory_search(docid, text)
+SELECT memory.id, memory_revision.text
+FROM memory JOIN memory_revision ON memory_revision.memory_id = memory.id AND memory_revision.revision = memory.revision
+WHERE memory.status = 'CONFIRMED' AND memory_revision.status = 'CONFIRMED' AND memory_revision.text IS NOT NULL;
+
+supersede:
+UPDATE memory_revision SET status = 'SUPERSEDED', text = NULL, superseded_at = :at
+WHERE memory_id = :id AND status = 'CONFIRMED';
+
+advanceRevision:
+UPDATE memory SET revision = :revision, updated_at = :at WHERE id = :id AND status = 'CONFIRMED';
+
+pruneSuperseded:
+DELETE FROM memory_revision WHERE memory_id = :id AND status = 'SUPERSEDED' AND revision <= :through;
+
+deleteRevisions:
+DELETE FROM memory_revision WHERE memory_id = ?;
+
+markForgotten:
+UPDATE memory SET status = 'FORGOTTEN', updated_at = :at WHERE id = :id AND status = 'CONFIRMED';
+
+memoryById:
+SELECT memory.id, memory.revision, memory_revision.text, memory_revision.origin, memory_revision.origin_message_id,
+  memory.created_at, memory.updated_at
+FROM memory JOIN memory_revision ON memory_revision.memory_id = memory.id AND memory_revision.revision = memory.revision
+WHERE memory.id = ? AND memory.status = 'CONFIRMED' AND memory_revision.status = 'CONFIRMED';
+
+listMemories:
+SELECT memory.id, memory.revision, memory_revision.text, memory_revision.origin, memory_revision.origin_message_id,
+  memory.created_at, memory.updated_at
+FROM memory JOIN memory_revision ON memory_revision.memory_id = memory.id AND memory_revision.revision = memory.revision
+WHERE memory.status = 'CONFIRMED' AND memory_revision.status = 'CONFIRMED' AND memory.id < :before
+ORDER BY memory.id DESC LIMIT :pageSize;
+
+searchMemories:
+SELECT memory.id, memory.revision, memory_revision.text, memory_revision.origin, memory_revision.origin_message_id,
+  memory.created_at, memory.updated_at
+FROM memory_search JOIN memory ON memory.id = memory_search.docid
+JOIN memory_revision ON memory_revision.memory_id = memory.id AND memory_revision.revision = memory.revision
+WHERE memory_search MATCH :query AND memory.status = 'CONFIRMED' AND memory_revision.status = 'CONFIRMED'
+  AND memory.id < :before
+ORDER BY memory.id DESC LIMIT :pageSize;
+
+-- Recall ranking reads IDs and timestamps only, one literal term at a time (bounded by the record quota).
+recallTermMatches:
+SELECT memory.id, memory.updated_at
+FROM memory_search JOIN memory ON memory.id = memory_search.docid
+WHERE memory_search MATCH :term AND memory.status = 'CONFIRMED'
+LIMIT :limit;
+
+-- Text is read only for the ranked candidates that survive the cap.
+recallTexts:
+SELECT memory.id, memory.revision, memory_revision.text
+FROM memory JOIN memory_revision ON memory_revision.memory_id = memory.id AND memory_revision.revision = memory.revision
+WHERE memory.id IN :ids AND memory.status = 'CONFIRMED' AND memory_revision.status = 'CONFIRMED';
+
+revisionHistory:
+SELECT revision, status, origin, origin_message_id, created_at, superseded_at
+FROM memory_revision WHERE memory_id = ? ORDER BY revision DESC;
