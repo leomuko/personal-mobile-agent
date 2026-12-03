@@ -185,3 +185,5 @@ Everything is local to this Mac. Steps 1–3 send nothing to OpenAI.
 | Slice | Thread ID | Name |
 | --- | --- | --- |
 | S6b | `01a20848-3a54-7bc0-ae3a-3a2075609686` | Complete S6b refusal fix round 1 (rounds 1–2 run by the user in the app) |
+| S6c | `01a20848-3a54-7bc0-ae3a-3a2075609686` | Same thread as S6b; round 2 hit the usage limit and moved to an Opus dev |
+| P2 S1 (Track A) | `01a235fe-6d1a-7d90-bc13-b2f00306d23c` | Headless `exec -m gpt-6.2-sol` (the app's model); the CLI default `gpt-5.5` is refused for ChatGPT accounts |

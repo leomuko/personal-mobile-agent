@@ -300,6 +300,15 @@ on a path under the folders archived on 2026-11-10.
 Acceptance of S2–S6 as delivered: keyword grounded answers over text Sources.
 This is **not** P2 acceptance.
 
+- **Status 2026-12-02: qualification unsuccessful; acceptance unmet.** S6c
+  closed on outcome row 2, so the M1 criteria are not met. M1 is not
+  retired or redefined; S2–S5 remain delivered features, and the failed S6
+  and S6c results stay as recorded. `grounded-prompt-v1` stays the
+  default. There is no S6d prompt-only round. P2 continues under the
+  amended order below (route review
+  `build/qa-p2-unblock-route-2026-12-02/review-084726-670313/review.md`,
+  PASS with ROUTE-F1 to F3 applied here).
+
 ### S1 — Retrieval comparison (separate investigation, non-blocking)
 
 - **Goal:** compare retrieval configurations; inform whether and how semantic
@@ -315,6 +324,28 @@ This is **not** P2 acceptance.
   1.00 / nDCG@10 0.963 with no cutoff and 0.45 / 0.45 with the calibrated one;
   the open question is answerability, not ranking.
 - **When:** any time after S3; it touches only `scripts/`.
+- **Rescoped 2026-12-02 (ROUTE-F2).** The real lexical baseline is the
+  production retriever: FTS4 with custom weighted term coverage
+  (`PassageIndex.kt`, `PassageRules.kt`), not BM25. BM25 may be added only
+  as a separately named candidate. Start with three configurations on
+  exactly matching inputs: production lexical, retained USE-QA cosine
+  (34 passages, 60 queries; verify artifact, head, formatting, identities,
+  normalization and dimensions first), and their fusion. The retained
+  vectors are not reused for changed text, new segmentation, title-prefixed
+  input, another corpus or another encoder. On answer-quality-v1 and
+  answer-quality-dev-v1, report lexical diagnostics only and mark dense
+  comparisons unavailable. answer-quality-v2 stays out of tuning and
+  configuration choice. A host mirror of the ranker needs differential
+  tests before it is called production-equivalent. Optional replacement
+  encoders are investigated only if the control exposes a meaningful gap,
+  and any acquisition is proposed separately.
+- **Measures (prospective, ROUTE-F3).** Recall@5 and nDCG@10 keep their
+  declared definitions as ranking diagnostics. Add **all-required-evidence
+  packing coverage**: the share of answerable items whose every required
+  passage is packed within the four-passage, whole-passage prompt budget,
+  after real instruction, title and history costs. A relevant fifth hit, or
+  one of two required passages, does not count. Similarity, title or
+  entity-name agreement is not factual support.
 
 ## Remaining P2 scope (not briefed yet)
 
@@ -326,6 +357,44 @@ This is **not** P2 acceptance.
 | P2 acceptance | The consolidated campaign in the accepted P2 contract, unchanged, including the 50/20 quality targets. |
 
 These become slices after M1, or earlier if the user reorders.
+
+### Amended order (approved 2026-12-02)
+
+M1 acceptance is unmet (above), and the remaining scope is reordered so it
+no longer waits on M1. Three tracks run in parallel on disjoint files, with
+one integration owner for shared schema, quota and session changes, and one
+Gradle invocation at a time:
+
+1. **Track A — S1 retrieval study, then bounded integration.** Baselines
+   and comparison as rescoped under S1. Then, as separate changes in the
+   existing shared retriever and session: hybrid ranking, entity/title
+   weighting, query-term selection and `QUERY_LIMIT` behaviour, and prompt
+   metadata and packing. Fusion does not remove query limits. Source
+   titles in prompts are bounded, untrusted metadata under the existing
+   control-marker rules, with their rendered cost charged to the budget and
+   exact source/revision/span and shown-title provenance kept. Semantic
+   behaviour stays behind its capability boundary until enablement passes;
+   lexical fallback is never relabelled hybrid.
+2. **Track B — explicit Memory** (P2-07 and its forget/delete eligibility
+   rules), using the existing database, repositories, session and runtime
+   owner. No automatic extraction.
+3. **Track C — text-PDF ingestion** (P2-03 intake and parser spike, then
+   integration) on the existing authenticated storage. No plaintext PDF
+   workaround and no OCR claim; the text-pilot limits stay until the larger
+   path is verified.
+4. **Then:** short answerability and contradiction cues compared on old
+   development data only, after recall and packing stabilise. No long-prose
+   prompt-only experiment.
+5. **Final qualification:** fresh `semantic-retrieval-v2` and
+   `answer-quality-v3`, frozen only after development choices stabilise,
+   with blind labels, an independent audit and authorised S24 runs of the
+   complete selected pipeline. The 45/50 Supported, 19/20 Abstained and
+   exact citation-resolution requirements are unchanged. Old failures and
+   frozen bytes are preserved; gates are not weakened after the fact.
+
+Development uses light loops: focused host tests and fresh independent QA
+per coherent checkpoint. Storage, cancellation, migration and security
+regressions are tested as each change lands, not left to the S24 campaign.
 
 ## Order
 
