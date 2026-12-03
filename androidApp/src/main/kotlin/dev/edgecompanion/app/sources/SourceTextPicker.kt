@@ -10,18 +10,31 @@ import dev.edgecompanion.ui.sources.viewmodel.SourcesViewModel
 import kotlinx.coroutines.*
 import java.util.concurrent.atomic.AtomicReference
 
-/** Explicit library intake, independent of unsent composer attachments. No persisted URI grant. */
+/** Explicit library intake (UTF-8 text or text PDF), independent of unsent composer attachments. No persisted URI grant. */
 internal class SourceTextPicker(private val activity: ComponentActivity, private val model: SourcesViewModel) {
     private var importing: Job? = null
     private val launcher = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) import(uri)
     }
-    fun launch() { launcher.launch(arrayOf("text/plain")) }
+    fun launch() {
+        launcher.launch(if (model.pdfAvailable) arrayOf("text/plain", PdfDocumentInput.MIME_TYPE) else arrayOf("text/plain"))
+    }
     private fun import(uri: Uri) {
         if (importing?.isActive == true) { model.importFailed(SourceError.BUSY); return }
         importing = activity.lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val pending = AtomicReference<ByteArray?>()
             try {
+                if (model.pdfAvailable) {
+                    val resolver = activity.applicationContext.contentResolver
+                    val (name, pdf) = withContext(Dispatchers.IO) {
+                        val name = PdfDocumentInput.displayName(resolver, uri)
+                        name to PdfDocumentInput.isPdf(resolver, uri, name)
+                    }
+                    if (pdf) {
+                        model.importPdf(name) { PdfDocumentInput.open(resolver, uri) }
+                        return@launch
+                    }
+                }
                 model.importUtf8(activity.getString(dev.edgecompanion.app.R.string.imported_text_source)) {
                     withTimeout(10_000) { read(uri, pending) }
                 }

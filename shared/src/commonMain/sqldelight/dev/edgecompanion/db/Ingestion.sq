@@ -1,0 +1,133 @@
+CREATE TABLE IF NOT EXISTS ingestion_job (
+  id TEXT NOT NULL PRIMARY KEY,
+  kind TEXT NOT NULL CHECK(kind IN ('PDF')),
+  title TEXT NOT NULL,
+  stage TEXT NOT NULL CHECK(stage IN ('IMPORTING', 'EXTRACTING', 'CHUNKING', 'KEYWORD_READY', 'FAILED', 'CANCELLED')),
+  failure TEXT,
+  document_key TEXT NOT NULL UNIQUE,
+  reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),
+  declared_bytes INTEGER,
+  plaintext_bytes INTEGER,
+  page_count INTEGER,
+  pages_done INTEGER NOT NULL DEFAULT 0,
+  source_id INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ingestion_job_stage ON ingestion_job(stage, updated_at);
+CREATE TABLE IF NOT EXISTS source_document (
+  source_id INTEGER NOT NULL PRIMARY KEY REFERENCES source(id),
+  revision_id INTEGER NOT NULL UNIQUE REFERENCES source_revision(id),
+  document_key TEXT NOT NULL UNIQUE,
+  mime_type TEXT NOT NULL,
+  plaintext_bytes INTEGER NOT NULL CHECK(plaintext_bytes > 0),
+  stored_bytes INTEGER NOT NULL CHECK(stored_bytes > 0),
+  sha256 TEXT NOT NULL,
+  page_count INTEGER NOT NULL CHECK(page_count >= 1),
+  normalization TEXT NOT NULL,
+  extractor TEXT NOT NULL CHECK(length(extractor) BETWEEN 1 AND 128)
+);
+CREATE TABLE IF NOT EXISTS source_page (
+  revision_id INTEGER NOT NULL REFERENCES source_revision(id),
+  page_number INTEGER NOT NULL CHECK(page_number >= 1),
+  start_utf16 INTEGER NOT NULL CHECK(start_utf16 >= 0),
+  end_utf16 INTEGER NOT NULL CHECK(end_utf16 >= start_utf16),
+  status TEXT NOT NULL CHECK(status IN ('TEXT', 'SEARCH_DEGRADED', 'NO_TEXT')),
+  PRIMARY KEY(revision_id, page_number)
+);
+CREATE TABLE IF NOT EXISTS document_cleanup (
+  document_key TEXT NOT NULL PRIMARY KEY,
+  created_at INTEGER NOT NULL
+);
+
+admissionCounts:
+SELECT (SELECT count(*) FROM source) AS sources, (SELECT count(*) FROM source_revision) AS revisions,
+  (SELECT count(*) FROM source_chunk) AS chunks,
+  (SELECT count(*) FROM ingestion_job WHERE stage IN ('IMPORTING', 'EXTRACTING', 'CHUNKING')) AS active_jobs,
+  (SELECT coalesce(sum(reserved_bytes), 0) FROM ingestion_job WHERE stage IN ('IMPORTING', 'EXTRACTING', 'CHUNKING')) AS reserved;
+
+outstandingReservation:
+SELECT coalesce(sum(reserved_bytes), 0) FROM ingestion_job WHERE stage IN ('IMPORTING', 'EXTRACTING', 'CHUNKING');
+
+unavailableDocumentKey:
+SELECT (SELECT count(*) FROM source_document WHERE document_key = :documentKey)
+  + (SELECT count(*) FROM document_cleanup WHERE document_key = :documentKey);
+
+insertJob:
+INSERT INTO ingestion_job(id, kind, title, stage, failure, document_key, reserved_bytes, declared_bytes,
+  plaintext_bytes, page_count, pages_done, source_id, created_at, updated_at)
+VALUES (?, 'PDF', ?, 'IMPORTING', NULL, ?, ?, ?, NULL, NULL, 0, NULL, ?, ?);
+
+jobById:
+SELECT * FROM ingestion_job WHERE id = ?;
+
+unfinishedJobs:
+SELECT * FROM ingestion_job WHERE stage IN ('IMPORTING', 'EXTRACTING', 'CHUNKING') ORDER BY created_at, id;
+
+updateJob:
+UPDATE ingestion_job SET stage = :stage, plaintext_bytes = coalesce(:plaintextBytes, plaintext_bytes),
+  page_count = coalesce(:pageCount, page_count), pages_done = coalesce(:pagesDone, pages_done), updated_at = :now
+WHERE id = :id AND stage IN ('IMPORTING', 'EXTRACTING', 'CHUNKING');
+
+abandonJob:
+UPDATE ingestion_job SET stage = :stage, failure = :failure, reserved_bytes = 0, updated_at = :now
+WHERE id = :id AND stage IN ('IMPORTING', 'EXTRACTING', 'CHUNKING');
+
+completeJob:
+UPDATE ingestion_job SET stage = 'KEYWORD_READY', failure = NULL, reserved_bytes = 0, source_id = :sourceId,
+  page_count = :pageCount, pages_done = :pageCount, updated_at = :now
+WHERE id = :id AND stage = 'CHUNKING';
+
+pruneTerminalJobs:
+DELETE FROM ingestion_job WHERE id IN (
+  SELECT id FROM ingestion_job WHERE stage IN ('KEYWORD_READY', 'FAILED', 'CANCELLED')
+  ORDER BY updated_at DESC, id DESC LIMIT -1 OFFSET :keep
+);
+
+insertCleanup:
+INSERT OR IGNORE INTO document_cleanup(document_key, created_at) VALUES (?, ?);
+
+pendingCleanup:
+SELECT document_key FROM document_cleanup ORDER BY created_at, document_key LIMIT 100;
+
+deleteCleanup:
+DELETE FROM document_cleanup WHERE document_key = ?;
+
+insertDocument:
+INSERT INTO source_document(source_id, revision_id, document_key, mime_type, plaintext_bytes, stored_bytes,
+  sha256, page_count, normalization, extractor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+documentBySource:
+SELECT source_document.source_id, source_document.revision_id, source_document.plaintext_bytes,
+  source_document.page_count, source_document.normalization, source_document.extractor FROM source_document WHERE source_id = ?;
+
+documentKeyBySource:
+SELECT document_key FROM source_document WHERE source_id = ?;
+
+insertPage:
+INSERT INTO source_page(revision_id, page_number, start_utf16, end_utf16, status) VALUES (?, ?, ?, ?, ?);
+
+noTextPages:
+SELECT page_number FROM source_page WHERE revision_id = ? AND status = 'NO_TEXT' ORDER BY page_number;
+
+degradedSearchPages:
+SELECT page_number FROM source_page WHERE revision_id = ? AND status = 'SEARCH_DEGRADED' ORDER BY page_number;
+
+pageAt:
+SELECT page_number FROM source_page
+WHERE revision_id = :revisionId AND status IN ('TEXT', 'SEARCH_DEGRADED') AND start_utf16 <= :offset AND end_utf16 > :offset
+ORDER BY page_number LIMIT 1;
+
+pageNumbersForSpan:
+SELECT page_number, status FROM source_page
+WHERE revision_id = :revisionId AND status IN ('TEXT', 'SEARCH_DEGRADED') AND start_utf16 < :end AND end_utf16 > :start
+ORDER BY page_number;
+
+setRevisionNormalization:
+UPDATE source_revision SET normalization = ? WHERE id = ?;
+
+deletePagesForSource:
+DELETE FROM source_page WHERE revision_id IN (SELECT id FROM source_revision WHERE source_id = ?);
+
+deleteDocumentForSource:
+DELETE FROM source_document WHERE source_id = ?;

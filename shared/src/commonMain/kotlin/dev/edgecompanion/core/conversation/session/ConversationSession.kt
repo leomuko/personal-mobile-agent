@@ -19,6 +19,9 @@ import dev.edgecompanion.core.inference.ChatRuntime
 import dev.edgecompanion.core.sources.data.SourcesRepository
 import dev.edgecompanion.core.sources.data.SourceLibrary
 import dev.edgecompanion.core.sources.model.*
+import dev.edgecompanion.core.sources.storage.IngestionStore
+import dev.edgecompanion.core.sources.storage.PdfRevisionText
+import dev.edgecompanion.core.sources.storage.ProtectedDocument
 import dev.edgecompanion.core.inference.ModelException
 import dev.edgecompanion.core.memory.data.MemoryLibrary
 import dev.edgecompanion.core.memory.data.MemoryRepository
@@ -100,6 +103,14 @@ class ConversationSession(
         onLane({ SourceException(SourceError.STORAGE) }) {
             block(sourcesProvider?.invoke() ?: throw SourceException(SourceError.UNAVAILABLE))
         }
+    /** Runs one synchronous ingestion database operation on the session's existing storage lane. */
+    suspend fun <T> withIngestionStore(block: (IngestionStore) -> T): T = sources { repository ->
+        val store = object : IngestionStore by repository {
+            override fun commitPdf(id: String, document: ProtectedDocument, revision: PdfRevisionText, now: Long): Long =
+                repository.commitPdf(id, document, revision, now).also { sourceVersion.value++ }
+        }
+        block(store)
+    }
     private suspend fun <T> memories(block: suspend (MemoryRepository) -> T): T =
         onLane({ MemoryException(MemoryError.STORAGE) }) {
             block(memoryProvider?.invoke() ?: throw MemoryException(MemoryError.UNAVAILABLE))

@@ -1,0 +1,41 @@
+CREATE TABLE IF NOT EXISTS ingestion_job (
+  id TEXT NOT NULL PRIMARY KEY,
+  kind TEXT NOT NULL CHECK(kind IN ('PDF')),
+  title TEXT NOT NULL,
+  stage TEXT NOT NULL CHECK(stage IN ('IMPORTING', 'EXTRACTING', 'CHUNKING', 'KEYWORD_READY', 'FAILED', 'CANCELLED')),
+  failure TEXT,
+  document_key TEXT NOT NULL UNIQUE,
+  reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),
+  declared_bytes INTEGER,
+  plaintext_bytes INTEGER,
+  page_count INTEGER,
+  pages_done INTEGER NOT NULL DEFAULT 0,
+  source_id INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ingestion_job_stage ON ingestion_job(stage, updated_at);
+CREATE TABLE IF NOT EXISTS source_document (
+  source_id INTEGER NOT NULL PRIMARY KEY REFERENCES source(id),
+  revision_id INTEGER NOT NULL UNIQUE REFERENCES source_revision(id),
+  document_key TEXT NOT NULL UNIQUE,
+  mime_type TEXT NOT NULL,
+  plaintext_bytes INTEGER NOT NULL CHECK(plaintext_bytes > 0),
+  stored_bytes INTEGER NOT NULL CHECK(stored_bytes > 0),
+  sha256 TEXT NOT NULL,
+  page_count INTEGER NOT NULL CHECK(page_count >= 1),
+  normalization TEXT NOT NULL,
+  extractor TEXT NOT NULL CHECK(length(extractor) BETWEEN 1 AND 128)
+);
+CREATE TABLE IF NOT EXISTS source_page (
+  revision_id INTEGER NOT NULL REFERENCES source_revision(id),
+  page_number INTEGER NOT NULL CHECK(page_number >= 1),
+  start_utf16 INTEGER NOT NULL CHECK(start_utf16 >= 0),
+  end_utf16 INTEGER NOT NULL CHECK(end_utf16 >= start_utf16),
+  status TEXT NOT NULL CHECK(status IN ('TEXT', 'SEARCH_DEGRADED', 'NO_TEXT')),
+  PRIMARY KEY(revision_id, page_number)
+);
+CREATE TABLE IF NOT EXISTS document_cleanup (
+  document_key TEXT NOT NULL PRIMARY KEY,
+  created_at INTEGER NOT NULL
+);

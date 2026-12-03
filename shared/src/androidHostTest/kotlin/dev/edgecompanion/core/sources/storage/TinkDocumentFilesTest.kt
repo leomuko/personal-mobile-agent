@@ -44,6 +44,32 @@ class TinkDocumentFilesTest {
         try { block(root, TinkDocumentFiles(root, cipher())) } finally { root.deleteRecursively() }
     }
 
+    @Test fun aKnownShortLengthIncludingZeroIsRejectedWithoutPublishing() = fixture { root, store ->
+        for (declared in listOf(0L, 1L, 100L)) {
+            val input = Input(byteArrayOf(1, 2, 3), declared)
+            assertEquals(DocumentError.SIZE_MISMATCH,
+                assertFailsWith<DocumentException> { store.write(binding, input) }.error)
+            assertTrue(input.closed)
+            assertTrue(documents(root).isEmpty())
+            assertTrue(root.listFiles().orEmpty().none { it.name.startsWith("staging-") })
+        }
+    }
+
+    @Test fun aDipInHeadroomDuringStreamingRemovesStagingAndClosesTheInput() = fixture { root, _ ->
+        val observations = mutableListOf<Long>()
+        val store = TinkDocumentFiles(root, cipher(), requireGrowthRoom = { remaining ->
+            observations += remaining
+            if (observations.size == 2) throw DocumentException(DocumentError.QUOTA)
+        })
+        val input = Input(ByteArray(2 * 1024 * 1024) { 7 }, declaredBytes = null)
+        assertEquals(DocumentError.QUOTA, assertFailsWith<DocumentException> { store.write(binding, input) }.error)
+        assertEquals(DocumentLimits.FILE_BYTES + DocumentLimits.CONTAINER_OVERHEAD_RESERVE, observations.first())
+        assertTrue(observations.last() < observations.first())
+        assertTrue(input.closed)
+        assertTrue(documents(root).isEmpty())
+        assertTrue(root.listFiles().orEmpty().none { it.name.startsWith("staging-") })
+    }
+
     @Test fun authenticatedRoundTripAndSeekAcrossSegments() = fixture { _, store ->
         val bytes = ByteArray(3 * 1024 * 1024 + 91) { (it * 31).toByte() }
         val input = Input(bytes)
@@ -172,21 +198,61 @@ class TinkDocumentFilesTest {
     }
 
     @Test fun unknownAndFalseSizesAreBoundedAndStagingIsRemoved() = fixture { root, store ->
-        val oversized = object : DocumentInput {
-            override val declaredBytes = 1L
-            var emitted = 0L
-            var closed = false
-            override fun read(buffer: ByteArray): Int {
-                if (emitted > DocumentLimits.FILE_BYTES) return -1
-                buffer.fill(1); emitted += buffer.size; return buffer.size
-            }
-            override fun close() { closed = true }
-        }
-        assertEquals(DocumentError.LIMIT, assertFailsWith<DocumentException> { store.write(binding, oversized) }.error)
+        val oversized = Stream(declaredBytes = 1L, total = DocumentLimits.FILE_BYTES + 1)
+        // A declared length smaller than the stream is caught on the first oversized read.
+        assertEquals(DocumentError.SIZE_MISMATCH, assertFailsWith<DocumentException> { store.write(binding, oversized) }.error)
         assertTrue(oversized.closed)
+        assertEquals(DocumentLimits.BUFFER_BYTES.toLong(), oversized.emitted)
         assertTrue(root.listFiles()!!.isEmpty())
+        // Unknown length: admitted up to the reservation, aborted on the first byte beyond it.
+        val unknown = Stream(declaredBytes = null, total = DocumentLimits.FILE_BYTES + 1)
+        assertEquals(DocumentError.LIMIT, assertFailsWith<DocumentException> { store.write(binding, unknown) }.error)
+        assertTrue(unknown.emitted <= DocumentLimits.FILE_BYTES + DocumentLimits.BUFFER_BYTES)
+        assertTrue(root.listFiles()!!.isEmpty())
+        // A declared length larger than the stream is rejected at end of stream, not published.
+        val short = Stream(declaredBytes = 10_000L, total = 9_999L)
+        assertEquals(DocumentError.SIZE_MISMATCH, assertFailsWith<DocumentException> { store.write(binding, short) }.error)
+        assertTrue(root.listFiles()!!.isEmpty())
+        // Declared length above the hard limit never reads the provider.
+        val huge = Stream(declaredBytes = DocumentLimits.FILE_BYTES + 1, total = 1)
+        assertEquals(DocumentError.LIMIT, assertFailsWith<DocumentException> { store.write(binding, huge) }.error)
+        assertEquals(0L, huge.emitted)
+        assertTrue(huge.closed)
         store.write(binding, Input(byteArrayOf(4), null))
         store.openVerified(binding, 1).close()
+    }
+
+    @Test fun smallerReservationIsEnforcedOnActualBytes() = fixture { root, store ->
+        val limit = 300_000L
+        assertEquals(DocumentError.LIMIT, assertFailsWith<DocumentException> {
+            store.write(binding, Stream(declaredBytes = limit + 1, total = limit + 1), limit) }.error)
+        val unknown = Stream(declaredBytes = null, total = limit + 1)
+        assertEquals(DocumentError.LIMIT, assertFailsWith<DocumentException> { store.write(binding, unknown, limit) }.error)
+        assertTrue(unknown.emitted <= limit + DocumentLimits.BUFFER_BYTES)
+        assertTrue(root.listFiles()!!.none { it.name.startsWith("staging-") || it.extension == "enc" })
+        assertEquals(limit, store.write(binding, Stream(declaredBytes = null, total = limit), limit).plaintextBytes)
+        assertFailsWith<DocumentException> { store.write(DocumentBinding("source", "zero"), Input(byteArrayOf(1)), 0) }
+    }
+
+    @Test fun abandonedStagingIsRemovedWithoutTouchingDocuments() = fixture { root, store ->
+        store.write(binding, Input(byteArrayOf(1, 2)))
+        File(root, "staging-00000000-0000-0000-0000-000000000000").writeBytes(ByteArray(10))
+        File(root, "staging-11111111-1111-1111-1111-111111111111").writeBytes(ByteArray(0))
+        assertEquals(2, store.removeAbandonedStaging())
+        assertEquals(0, store.removeAbandonedStaging())
+        assertEquals(1, documents(root).size)
+        store.openVerified(binding, 2).close()
+    }
+
+    private class Stream(override val declaredBytes: Long?, private val total: Long) : DocumentInput {
+        var emitted = 0L
+        var closed = false
+        override fun read(buffer: ByteArray): Int {
+            if (emitted >= total) return -1
+            val count = minOf(buffer.size.toLong(), total - emitted).toInt()
+            buffer.fill(1, 0, count); emitted += count; return count
+        }
+        override fun close() { closed = true }
     }
 
     @Test fun cancelledAndBrokenProvidersLeaveNoStagingFiles() = fixture { root, store ->

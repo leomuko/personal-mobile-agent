@@ -15,10 +15,25 @@ import kotlinx.coroutines.withContext
 /** Read-only seekable FD backed by authenticated segments, never by a plaintext temporary file. */
 class ProtectedDocumentDescriptor private constructor(
     val descriptor: ParcelFileDescriptor,
-    private val release: () -> Unit,
+    private val state: State,
 ) : AutoCloseable {
+    internal class State(val release: () -> Unit) {
+        val released = AtomicBoolean()
+        val aborted = AtomicBoolean()
+        val integrityFailed = AtomicBoolean()
+    }
+
+    /** True once any parser read failed authentication; a parser error then means tampering, not a malformed PDF. */
+    val integrityFailed: Boolean get() = state.integrityFailed.get()
+
+    /**
+     * Makes every later read fail with EIO so an in-progress native parse returns promptly.
+     * Safe from any thread; it does not close the reader underneath a running callback.
+     */
+    fun abort() { state.aborted.set(true) }
+
     override fun close() {
-        try { descriptor.close() } finally { release() }
+        try { descriptor.close() } finally { state.release() }
     }
 
     companion object {
@@ -26,13 +41,14 @@ class ProtectedDocumentDescriptor private constructor(
             bytes: Long): ProtectedDocumentDescriptor {
             val reader = files.openVerified(binding, bytes)
             val thread = HandlerThread("authenticated-document")
-            val released = AtomicBoolean()
+            lateinit var state: State
             val release = {
-                if (released.compareAndSet(false, true)) {
+                if (state.released.compareAndSet(false, true)) {
                     try { reader.close() } finally { thread.quitSafely() }
                 }
                 Unit
             }
+            state = State(release)
             var published: ProtectedDocumentDescriptor? = null
             try {
                 return withContext(Dispatchers.IO) {
@@ -40,7 +56,8 @@ class ProtectedDocumentDescriptor private constructor(
                     val callback = object : ProxyFileDescriptorCallback() {
                         override fun onGetSize(): Long = reader.length
                         override fun onRead(offset: Long, size: Int, data: ByteArray): Int {
-                            if (released.get()) throw ErrnoException("read", OsConstants.EBADF)
+                            if (state.released.get()) throw ErrnoException("read", OsConstants.EBADF)
+                            if (state.aborted.get()) throw ErrnoException("read", OsConstants.EIO)
                             if (offset < 0 || size !in 0..minOf(data.size, 128 * 1024))
                                 throw ErrnoException("read", OsConstants.EINVAL)
                             if (offset >= reader.length) return 0
@@ -56,6 +73,8 @@ class ProtectedDocumentDescriptor private constructor(
                                 return copied
                             } catch (failure: Exception) {
                                 data.fill(0, 0, size)
+                                if ((failure as? DocumentException)?.error == DocumentError.INTEGRITY)
+                                    state.integrityFailed.set(true)
                                 throw ErrnoException("authenticated-read", OsConstants.EIO, failure)
                             }
                         }
@@ -63,7 +82,7 @@ class ProtectedDocumentDescriptor private constructor(
                     }
                     val fd = context.getSystemService(StorageManager::class.java).openProxyFileDescriptor(
                         ParcelFileDescriptor.MODE_READ_ONLY, callback, Handler(thread.looper))
-                    ProtectedDocumentDescriptor(fd, release).also { published = it }
+                    ProtectedDocumentDescriptor(fd, state).also { published = it }
                 }
             } catch (failure: Throwable) {
                 try { published?.close() ?: release() }

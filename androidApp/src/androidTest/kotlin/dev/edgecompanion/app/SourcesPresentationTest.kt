@@ -8,11 +8,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
+import dev.edgecompanion.core.sources.data.ImportStatus
+import dev.edgecompanion.core.sources.data.SourceImports
 import dev.edgecompanion.core.sources.data.SourceLibrary
 import dev.edgecompanion.core.sources.model.*
+import dev.edgecompanion.core.sources.storage.DocumentInput
+import dev.edgecompanion.core.sources.storage.ImportFailure
+import dev.edgecompanion.core.sources.storage.ImportStage
+import dev.edgecompanion.core.sources.storage.PdfSupport
 import dev.edgecompanion.ui.designsystem.theme.CompanionTheme
 import dev.edgecompanion.ui.sources.screen.SourcesRoute
 import dev.edgecompanion.ui.sources.viewmodel.SourcesViewModel
@@ -25,6 +33,56 @@ import org.junit.Test
 
 class SourcesPresentationTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun pdfImportAnnouncesStagesAndErrorsWhileCountersStayReadable() {
+        val copying = ImportStatus("synthetic", "Synthetic PDF", ImportStage.IMPORTING, bytesRead = 64 * 1024)
+        val imports = PdfImports(copying)
+        val model = SourcesViewModel(Library(), imports)
+        val polite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        val hasLiveRegion = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
+        val preservesSemantics = SemanticsMatcher("does not clear counter semantics") { !it.config.isClearingSemantics }
+        fun assertStage(stage: String, counter: String) {
+            compose.onNodeWithTag("pdf-import-status").assert(polite).assertTextEquals(stage)
+            compose.onNodeWithTag("pdf-import-counter")
+                .assert(!hasLiveRegion)
+                .assert(!hasAnyAncestor(hasLiveRegion))
+                .assert(preservesSemantics)
+                .assertTextEquals(counter)
+        }
+        try {
+            compose.setContent { CompanionTheme { SourcesRoute(model, {}) } }
+            assertStage("Copying into protected storage…", "64 KiB copied")
+            compose.runOnIdle { imports.status.value = copying.copy(bytesRead = 192 * 1024) }
+            assertStage("Copying into protected storage…", "192 KiB copied")
+
+            val extracting = copying.copy(stage = ImportStage.EXTRACTING, pageCount = 5, pagesDone = 1)
+            compose.runOnIdle { imports.status.value = extracting }
+            assertStage("Extracting PDF text…", "1 of 5 pages processed")
+            compose.runOnIdle { imports.status.value = extracting.copy(pagesDone = 3) }
+            assertStage("Extracting PDF text…", "3 of 5 pages processed")
+
+            compose.runOnIdle {
+                imports.status.value = extracting.copy(stage = ImportStage.FAILED, failure = ImportFailure.STORAGE)
+            }
+            compose.onNodeWithTag("pdf-import-error").assert(polite)
+                .assertTextEquals("Source storage is unavailable. Retry without resetting your data.")
+            compose.onNodeWithTag("pdf-import-status").assertDoesNotExist()
+            compose.onNodeWithTag("pdf-import-counter").assertDoesNotExist()
+        } finally { compose.runOnIdle { model.viewModelScope.cancel() } }
+    }
+
+    private class PdfImports(initial: ImportStatus) : SourceImports {
+        override val status = MutableStateFlow<ImportStatus?>(initial)
+        override val importChanges = MutableStateFlow(0L)
+        override fun pdfSupport() = PdfSupport.PLATFORM
+        override fun importPdf(title: String, open: suspend () -> DocumentInput): String? = error("No provider input expected")
+        override fun cancel() = Unit
+        override fun dismiss() = Unit
+        override suspend fun reconcile() = true
+        override suspend fun documentInfo(sourceId: Long) = null
+        override suspend fun pageLabels(revisionId: Long, offsets: List<Long>) = List(offsets.size) { null }
+    }
+
     @Test fun switchingSourcesNeverShowsPreviousBodyWhileReadingOrAfterFailure() {
         val library = Library()
         val first = SourceSummary(1, "Source A", SourceKind.PASTED_TEXT, 1, 1, 6)

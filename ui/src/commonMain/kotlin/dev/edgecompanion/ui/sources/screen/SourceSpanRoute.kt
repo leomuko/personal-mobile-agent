@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.edgecompanion.core.sources.model.SourceSpan
@@ -31,6 +33,13 @@ import org.jetbrains.compose.resources.stringResource
                     style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(Res.string.source_revision, span.revisionId), Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.labelMedium)
+                detail.pdfPages?.let { pages ->
+                    val label = if (pages.first == pages.last) stringResource(Res.string.pdf_page_label, pages.first)
+                        else stringResource(Res.string.pdf_page_range, pages.first, pages.last)
+                    Text(label, Modifier.padding(horizontal = 16.dp).semantics { heading() },
+                        style = MaterialTheme.typography.labelMedium)
+                }
+                PdfDegradedSearchWarning(detail.degradedSearchPages)
                 val list = rememberLazyListState(initialFirstVisibleItemIndex = detail.before.size)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(),
                     state = list, contentPadding = PaddingValues(16.dp)) {

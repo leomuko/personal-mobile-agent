@@ -22,7 +22,9 @@ import kotlinx.coroutines.withContext
 
 /** Container v1: fixed format/key/scheme metadata is AAD, never a custom cipher construction. */
 class TinkDocumentFiles(private val root: File, private val aead: StreamingAead,
-    private val io: CoroutineDispatcher = Dispatchers.IO) : ProtectedDocumentFiles {
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val requireGrowthRoom: (remainingContainerBytes: Long) -> Unit = {},
+) : ProtectedDocumentFiles {
     private val writes = Mutex()
     private val readers = AtomicInteger()
 
@@ -32,9 +34,9 @@ class TinkDocumentFiles(private val root: File, private val aead: StreamingAead,
     private fun aad(binding: DocumentBinding) = header(binding) +
         "${binding.sourceId}\u0000${binding.revisionId}".toByteArray(Charsets.UTF_8)
 
-    override suspend fun write(binding: DocumentBinding, input: DocumentInput): ProtectedDocument {
+    override suspend fun write(binding: DocumentBinding, input: DocumentInput, limitBytes: Long): ProtectedDocument {
         var primaryFailure: Throwable? = null
-        try { return writeOwned(binding, input) }
+        try { return writeOwned(binding, input, limitBytes) }
         catch (failure: Throwable) { primaryFailure = failure; throw failure }
         finally {
             try { withContext(io + NonCancellable) { input.close() } }
@@ -45,18 +47,23 @@ class TinkDocumentFiles(private val root: File, private val aead: StreamingAead,
         }
     }
 
-    private suspend fun writeOwned(binding: DocumentBinding, input: DocumentInput): ProtectedDocument = writes.withLock {
+    private suspend fun writeOwned(binding: DocumentBinding, input: DocumentInput, limitBytes: Long): ProtectedDocument = writes.withLock {
         withContext(io) {
             val buffer = ByteArray(DocumentLimits.BUFFER_BYTES)
             val staged = File(root, "staging-${UUID.randomUUID()}")
             try {
-                if (input.declaredBytes?.let { it < 1 || it > DocumentLimits.FILE_BYTES } == true)
-                    throw DocumentException(DocumentError.LIMIT)
+                if (limitBytes !in 1..DocumentLimits.FILE_BYTES) throw DocumentException(DocumentError.LIMIT)
+                val declared = input.declaredBytes
+                if (declared != null && declared !in 0..limitBytes) throw DocumentException(DocumentError.LIMIT)
+                // Unknown lengths are admitted up to the full reservation; a declared length is exact.
+                val allowed = declared ?: limitBytes
                 check(root.isDirectory || root.mkdirs())
                 val target = destination(binding)
                 if (target.exists()) throw DocumentException(DocumentError.BUSY)
                 val digest = MessageDigest.getInstance("SHA-256")
                 var copied = 0L
+                var nextCapacityCheck = CAPACITY_CHECK_INTERVAL
+                requireGrowthRoom(allowed + DocumentLimits.CONTAINER_OVERHEAD_RESERVE)
                 FileOutputStream(staged).use { file ->
                     file.write(header(binding))
                     // Closing the cipher stream authenticates its final segment; retain the FD for fsync.
@@ -67,19 +74,26 @@ class TinkDocumentFiles(private val root: File, private val aead: StreamingAead,
                     aead.newEncryptingStream(output, aad(binding)).use { encrypted ->
                         while (true) {
                             currentCoroutineContext().ensureActive()
+                            if (copied >= nextCapacityCheck) {
+                                requireGrowthRoom((allowed + DocumentLimits.CONTAINER_OVERHEAD_RESERVE - staged.length()).coerceAtLeast(0))
+                                nextCapacityCheck = copied + CAPACITY_CHECK_INTERVAL
+                            }
                             val count = input.read(buffer)
                             if (count < 0) break
                             if (count == 0 || count > buffer.size) throw DocumentException(DocumentError.STORAGE)
-                            if (copied > DocumentLimits.FILE_BYTES - count) throw DocumentException(DocumentError.LIMIT)
+                            if (copied > allowed - count) throw DocumentException(
+                                if (declared != null && copied <= limitBytes - count) DocumentError.SIZE_MISMATCH else DocumentError.LIMIT)
                             encrypted.write(buffer, 0, count)
                             digest.update(buffer, 0, count)
                             copied += count
                         }
+                        if (declared != null && copied != declared) throw DocumentException(DocumentError.SIZE_MISMATCH)
                         if (copied == 0L) throw DocumentException(DocumentError.UNSUPPORTED)
                     }
                     file.fd.sync()
                 }
                 currentCoroutineContext().ensureActive()
+                requireGrowthRoom(0)
                 DocumentPublication.locked(root) {
                     if (target.exists()) throw DocumentException(DocumentError.BUSY)
                     if (!staged.renameTo(target)) throw DocumentException(DocumentError.STORAGE)
@@ -168,6 +182,17 @@ class TinkDocumentFiles(private val root: File, private val aead: StreamingAead,
         }
     }
 
+    override suspend fun removeAbandonedStaging(): Int = writes.withLock {
+        withContext(io) {
+            DocumentPublication.locked(root) {
+                val staged = (root.listFiles() ?: throw DocumentException(DocumentError.STORAGE))
+                    .filter { it.isFile && it.name.startsWith("staging-") }
+                staged.forEach { if (!it.delete()) throw DocumentException(DocumentError.STORAGE) }
+                staged.size
+            }
+        }
+    }
+
     private class Reader(private val channel: SeekableByteChannel, override val length: Long,
         private val released: () -> Unit) : VerifiedDocumentReader {
         private var closed = false
@@ -207,5 +232,9 @@ class TinkDocumentFiles(private val root: File, private val aead: StreamingAead,
         override fun close() = source.close()
         override fun write(source: ByteBuffer): Int = throw NonWritableChannelException()
         override fun truncate(size: Long): SeekableByteChannel = throw NonWritableChannelException()
+    }
+
+    private companion object {
+        const val CAPACITY_CHECK_INTERVAL = 1024L * 1024
     }
 }

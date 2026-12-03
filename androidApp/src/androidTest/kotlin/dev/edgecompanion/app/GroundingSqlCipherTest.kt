@@ -47,7 +47,7 @@ class GroundingSqlCipherTest {
     private val references = listOf(ConsultedPassage(1, 4, 5, 6, 0, 10), ConsultedPassage(2, 4, 5, 7, 10, 20))
 
     @Test fun encryptedSchemaSixMigratesToSevenAsOrdinaryWithoutReferences() = fixture().use { f ->
-        assertEquals(9L, CompanionDatabase.Schema.version)
+        assertEquals(10L, CompanionDatabase.Schema.version)
         // Recreate the schema-6 shape on the encrypted fixture, then write legacy rows.
         f.db.transaction {
             f.execute("DROP TABLE draft_scope")
@@ -67,7 +67,7 @@ class GroundingSqlCipherTest {
 
         // Reopening through the encrypted factory applies migrations 6 and 7.
         f.reopen()
-        assertEquals(9L, f.scalar("PRAGMA user_version"))
+        assertEquals(10L, f.scalar("PRAGMA user_version"))
         assertEquals(3L, f.scalar("SELECT count(*) FROM sqlite_master WHERE name IN " +
             "('message_scope', 'attempt_grounding', 'consulted_passage')"))
         val store = f.store
@@ -123,7 +123,7 @@ class GroundingSqlCipherTest {
         }
         assertEquals(7L, f.scalar("PRAGMA user_version"))
         f.reopen()
-        assertEquals(9L, f.scalar("PRAGMA user_version"))
+        assertEquals(10L, f.scalar("PRAGMA user_version"))
         assertEquals("Synthetic migration draft", f.store.draft())
         assertEquals(RequestScope.ORDINARY, f.store.draftScope())
         f.store.saveDraftScope(RequestScope.SOURCES)
