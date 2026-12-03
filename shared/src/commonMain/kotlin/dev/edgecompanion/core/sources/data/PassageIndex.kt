@@ -66,7 +66,9 @@ internal class PassageIndex(private val db: CompanionDatabase, private val check
         return PassageBackfill(published, coverage, reason ?: if (coverage.complete) null else PassageStopReason.REVISION_LIMIT)
     }
 
-    fun retrieve(queryText: String, maxPassages: Int, maxTextUtf8Bytes: Int, control: PassageControl): PassageRetrieval {
+    /** [semantic] is hybrid plumbing only (no production producer); null keeps the lexical path unchanged. */
+    fun retrieve(queryText: String, maxPassages: Int, maxTextUtf8Bytes: Int, control: PassageControl,
+        semantic: SemanticLeg? = null): PassageRetrieval {
         if (maxPassages <= 0 || maxTextUtf8Bytes < 0) throw SourceException(SourceError.LIMIT)
         val work = Work(control)
         val query = PassageRules.query(queryText)
@@ -169,6 +171,8 @@ internal class PassageIndex(private val db: CompanionDatabase, private val check
             }
         }
         reason = stop() ?: reason
+        val lexical = best.best()
+        var plan = PassageFusion.plan(lexical, semantic, contextEpoch)
         val result = mutableListOf<RetrievedPassage>()
         var fetched = 0
         var bytes = 0
@@ -176,8 +180,21 @@ internal class PassageIndex(private val db: CompanionDatabase, private val check
         // may expose the best of the scored subset, explicitly marked incomplete.
         if (reason == null || reason == PassageStopReason.SCAN_LIMIT) {
             val budget = minOf(maxTextUtf8Bytes, PassageLimits.RESULT_TEXT_UTF8_BYTES)
-            val candidates = best.best().take(minOf(maxPassages, PassageLimits.RESULT_PASSAGES))
             db.transaction {
+                // Same-epoch metadata is necessary, but a stale index can still refer to missing or unready rows.
+                // Check at most 50 IDs with no text reads, in the transaction that fetches the final passages.
+                val semanticIds = plan.semanticIds
+                if (semanticIds.isNotEmpty()) {
+                    val stopped = stop()
+                    if (stopped != null) {
+                        reason = stopped
+                        return@transaction
+                    }
+                    if (sql.eligibleSemanticPassageCount(semanticIds).executeAsOne() != semanticIds.size.toLong()) {
+                        plan = PassageFusion.lexicalFallback(lexical, SemanticLegStatus.STALE)
+                    }
+                }
+                val candidates = plan.candidates.take(minOf(maxPassages, PassageLimits.RESULT_PASSAGES))
                 for (candidate in candidates) {
                     val stopped = stop()
                     if (stopped != null) { reason = stopped; break }
@@ -195,9 +212,18 @@ internal class PassageIndex(private val db: CompanionDatabase, private val check
         reason = stop() ?: reason
         if (reason in listOf(PassageStopReason.CANCELLED, PassageStopReason.DEADLINE, PassageStopReason.CONTEXT_CHANGED)) {
             result.clear(); bytes = 0
+            if (plan.executed == RetrievalMode.HYBRID) {
+                val status = when (reason) {
+                    PassageStopReason.CANCELLED -> SemanticLegStatus.CANCELLED
+                    PassageStopReason.DEADLINE -> SemanticLegStatus.TIMED_OUT
+                    else -> SemanticLegStatus.STALE
+                }
+                plan = PassageFusion.lexicalFallback(lexical, status)
+            }
         }
         if (reason == null && query.truncated) reason = PassageStopReason.QUERY_LIMIT
-        return PassageRetrieval(contextEpoch, snapshot.second, result.toList(), reason, scanned, fetched, bytes, query.truncated)
+        return PassageRetrieval(contextEpoch, snapshot.second, result.toList(), reason, scanned, fetched, bytes, query.truncated,
+            plan.requested, plan.executed, plan.semanticStatus)
     }
 
     private class Stopped(val reason: PassageStopReason) : Exception()

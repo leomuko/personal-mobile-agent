@@ -154,6 +154,9 @@ class GroundedPromptTest {
             "intro\r\n  @@ BEGIN PASSAGES",                                     // indented, CRLF
             "intro\n\uFE6B\uFF20 PASSAGE 2",                                    // small + fullwidth commercial at
             "intro\n@ END PASSAGES",                                             // one @ with an END shape
+            "intro\n@ @ @ begin passages",
+            "intro\n@ @ @ end passages",
+            "intro\n@ End Passages",
             "intro\nEND PASSAGES",                                               // bare END shape
             "intro\u2028@@ PASSAGE \uFF13",                                      // line separator, fullwidth digit
             "intro\n\u3000BEGIN\u3000PASSAGES",                                  // ideographic spaces
@@ -182,7 +185,11 @@ class GroundedPromptTest {
     }
 
     @Test fun unrelatedAtSignsDiffHunksAndHeadingsArePackedVerbatim() {
-        val text = "@@ -1,3 +1,4 @@\n@@handle\n@@ other text\nPASSAGE 1\nPASSAGE\u00A02\n@@ END PASSAGES in prose"
+        val text = listOf(
+            "@@ -1,3 +1,4 @@", "@@handle", "@@ other text", "PASSAGE 1", "PASSAGE\u00A02", "@@ END PASSAGES in prose",
+            "Begin passages", "end passages", "@ End PA\u017F\u017FAGES", "@ PA\u017F\u017FAGE 1: x",
+            "PASSAGE 1 Source t\u0131tle: x",
+        ).joinToString("\n")
         val found = passage(0, text)
         val assembly = assemble(ChatContextProfile.EXTENDED_4096, emptyList(), listOf(found))
         assertEquals(0, assembly.excludedPassages)

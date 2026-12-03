@@ -175,3 +175,9 @@ SELECT source.id AS source_id, source.title, source_revision.id AS revision_id,
 FROM source_passage JOIN source_revision ON source_revision.id = source_passage.revision_id
 JOIN source ON source.id = source_revision.source_id
 WHERE source_passage.id = ? AND source_revision.status = 'PASSAGE_READY_V1';
+
+eligibleSemanticPassageCount:
+SELECT count(*)
+FROM source_passage JOIN source_revision ON source_revision.id = source_passage.revision_id
+JOIN source ON source.id = source_revision.source_id
+WHERE source_passage.id IN :ids AND source_revision.status = 'PASSAGE_READY_V1';

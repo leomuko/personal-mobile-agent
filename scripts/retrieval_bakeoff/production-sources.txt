@@ -1,0 +1,13 @@
+androidApp/build.gradle.kts
+shared/src/commonMain/kotlin/dev/edgecompanion/core/conversation/session/GroundedPrompt.kt
+shared/src/commonMain/kotlin/dev/edgecompanion/core/inference/ChatGeneration.kt
+shared/src/commonMain/kotlin/dev/edgecompanion/core/sources/data/PassageFusion.kt
+shared/src/commonMain/kotlin/dev/edgecompanion/core/sources/data/PassageIndex.kt
+shared/src/commonMain/kotlin/dev/edgecompanion/core/sources/data/PassageRanking.kt
+shared/src/commonMain/kotlin/dev/edgecompanion/core/sources/data/PassageRules.kt
+shared/src/commonMain/kotlin/dev/edgecompanion/core/sources/data/SourceTextRules.kt
+shared/src/commonMain/kotlin/dev/edgecompanion/core/sources/data/SourcesRepository.kt
+shared/src/commonMain/kotlin/dev/edgecompanion/core/sources/model/PassageModels.kt
+shared/src/commonMain/sqldelight/dev/edgecompanion/db/Library.sq
+shared/src/jvmTest/kotlin/dev/edgecompanion/core/sources/bakeoff/RetrievalBakeoffExportTest.kt
+shared/src/jvmTest/kotlin/dev/edgecompanion/core/sources/data/PassageTestDatabase.kt

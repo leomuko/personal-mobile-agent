@@ -29,9 +29,12 @@ export function hostTestFiles(root = '.') {
   return files.map(path => path === migration.original ? migration.active : path);
 }
 
+// Host tests kept beside their tooling, outside scripts/tests (planner, 2026-12-02: S1 retrieval study).
+export const additionalHostTests = Object.freeze(['scripts/retrieval_bakeoff/bakeoff.test.mjs']);
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    const files = hostTestFiles();
+    const files = [...hostTestFiles(), ...additionalHostTests];
     console.log(`Host suite ${migration.id}: ${migration.original} -> ${migration.active} (all 16 tests retained)`);
     const result = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit' });
     if (result.error) throw result.error;

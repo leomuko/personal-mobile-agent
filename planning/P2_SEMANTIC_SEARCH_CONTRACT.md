@@ -22,6 +22,30 @@ are diagnostic cross-language tests, not supported-language claims. Do not chang
 this scope after seeing results. A fixture lock binds all judgments and policies.
 Synthetic fixtures/embedding exports are QA-only and never read user Sources.
 
+### Prospective amendment (approved 2026-12-02)
+
+Applies to future evaluations only; the 2026-10-21 result (0.45/0.45 with
+the calibrated cutoff) and its metric definitions stay as recorded.
+
+- Ranking and answerability are measured separately. Recall@5 and nDCG@10
+  keep their declared definitions as ranking diagnostics/gates.
+- Add **all-required-evidence packing coverage**: every required passage
+  must be packed within the four-passage, whole-passage prompt budget after
+  real instruction, title and history costs and filtering, using the same
+  passage units and declared title treatment across configurations. State
+  candidate quotas and any source-diversity rule.
+- The false-match/answerability measure is defined at its real decision
+  boundary, with a predeclared development-only calibration rule and fresh
+  evaluation data. Similarity, title or entity-name agreement is not
+  factual support; "always return the top four" is not a supported answer.
+- End-to-end requirements are unchanged: 45/50 Supported, 19/20 Abstained,
+  exact citation resolution, contradiction diagnostics and explicit
+  insufficient, incomplete, unavailable and degraded states. Results report
+  requested versus executed mode (hybrid or degraded lexical) and coverage.
+- Native ownership, cancellation, release/quarantine and the full
+  five-second deadline remain enablement prerequisites regardless of host
+  ranking gains. A score table alone does not qualify the capability.
+
 ## Publication and Recovery
 
 Stage immutable generations with expected passage manifests. Publish in one
